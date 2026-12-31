@@ -13,7 +13,7 @@ Govee or Cloud Imperium Games.
 3. Choose a light under **Light** and press **Test this light for 8 seconds**: left red, top green, right blue, bottom white (a strip: left half red,
    right half blue). If a side is wrong, change the corner or direction. Give it a name and its screen, then do the next light.
 4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
-   Passphrase and press **Save passphrase**.
+   Passphrase and press Enter. It is saved encrypted for your Windows account and stays after you close or update the app.
 
 ## How it works
 

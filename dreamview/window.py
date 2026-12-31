@@ -133,7 +133,7 @@ class Window(QWidget):
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction):box.currentIndexChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -269,7 +269,9 @@ class Window(QWidget):
 
     # The passphrase ----------------------------------------------------------------------------------------------
     def keep_secret(self):
+        """On Enter, on leaving the field, on the button and on closing the window, so that a pasted passphrase is never lost."""
         secret=self.secret.text().strip();self.secret.clear()
+        if not secret:return
         if not valid_passphrase(secret):self.game_note.setText('That is not a passphrase the game would make.');return
         try:passphrase_store.save(self.data,secret)
         except OSError as exc:self.game_note.setText('Could not store it ('+type(exc).__name__+').');return
@@ -290,9 +292,9 @@ class Window(QWidget):
         lamp=next((x for x in lamps if x.config.address==self.lights[self.index]['address']),None)
         if not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
-        self.game_note.setText(self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
+        self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
-    def closeEvent(self,event):self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
+    def closeEvent(self,event):self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
 
 
 def icon():

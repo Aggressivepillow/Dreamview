@@ -87,7 +87,7 @@ class FakeSync:
 
 
 class FakeWatch:
-    def __init__(self,secret,lit):self.lit=lit;self.status='watching';self.stopped=False
+    def __init__(self,secret,lit):self.secret=secret;self.lit=lit;self.status='watching';self.stopped=False
     def start(self):pass
     def stop(self):self.stopped=True
 
@@ -139,6 +139,21 @@ class Windowed(unittest.TestCase):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()
         self.assertEqual(len(FakeSync.made[-1].configs),1);w.address.setText('192.168.1.8');w.apply();self.assertEqual(len(FakeSync.made[-1].configs),2)
         w.add.click();w.found([('192.168.1.7','H6609','')],'');self.assertEqual(len(w.lights),2)
+
+    def test_the_passphrase_is_kept_encrypted_until_forgotten(self):
+        # Windows' own encryption where there is one, a stand-in elsewhere.
+        if os.name!='nt':
+            flip=lambda b:bytes(v^0x5a for v in b)
+            for name in ('protect','unprotect'):p=patch.object(passphrase_store,name,flip);p.start();self.addCleanup(p.stop)
+        path=passphrase_store.store_path(self.dir)
+        for way,secret in ((lambda w:w.secret.returnPressed.emit() or w.secret.editingFinished.emit(),'by-enter'),(lambda w:w.keep.click(),'by-button'),(lambda w:None,'by-closing')):
+            w=self.open();w.secret.setText(secret);way(w);w.close();self.assertNotIn(secret.encode(),path.read_bytes())
+            again=self.open();self.assertEqual(passphrase_store.load(self.dir),secret);self.assertIn('Passphrase saved',again.game_note.text());again.close()
+        # A settings file from 0.1.0 is taken over, and the passphrase next to it still works.
+        (self.dir/settings.FILE).write_text('{"on":true,"address":"192.168.1.9"}');w=self.open();self.assertIsNotNone(w.watch);self.assertEqual(w.watch.secret,'by-closing')
+        w.keep.click();self.assertEqual(passphrase_store.load(self.dir),'by-closing')
+        for file in self.dir.iterdir():self.assertNotIn(b'by-closing',file.read_bytes())
+        w.forget.click();self.assertFalse(path.exists())
 
     def test_a_bad_passphrase_is_not_kept(self):
         self.w.secret.setText('é');self.w.keep.click();self.assertIn('not a passphrase',self.w.game_note.text());self.assertEqual(self.w.secret.text(),'')
