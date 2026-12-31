@@ -1,0 +1,14 @@
+"""Starts Dreamview. DREAMVIEW_SMOKE=1 opens the window, loads what the packaged program needs and closes it again."""
+import os
+import sys
+
+from dreamview.window import main
+
+if __name__=='__main__':
+    smoke=os.environ.get('DREAMVIEW_SMOKE')=='1'
+    if smoke:
+        import grpc  # noqa: F401
+
+        from dreamview.game_telemetry import messages
+        messages()
+    sys.exit(main(smoke))

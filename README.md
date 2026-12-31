@@ -1,0 +1,36 @@
+# Dreamview
+
+A small Windows app that makes Govee lights follow the game on screen, and pulses them red on a missile warning in Star Citizen.
+It talks to the light over your own network. It needs no Govee PC software, account or cloud. Personal project, not made or endorsed by
+Govee or Cloud Imperium Games.
+
+> **Status: 0.1.0, first version.** Tested with stand-ins only. Not yet tried with a real light or in a game.
+
+## Set up
+
+1. In the Govee Home phone app, open the light's settings and switch on **LAN Control**. The light and the PC must be on the same network.
+2. Start `Dreamview.exe` and press **Find my lights**. If Windows asks about the firewall, allow private networks.
+3. Press **Test for 8 seconds**: left red, top green, right blue, bottom white. If a side is wrong, change the corner or direction.
+4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
+   Passphrase and press **Save passphrase**.
+
+## How it works
+
+- **Screen colors:** Windows' Desktop Duplication gives the picture on the graphics card, the card shrinks it, and about 80 pixels across are
+  read 20 times a second. Nothing goes inside the game and no picture is saved or sent. It stops when no game fills the screen.
+- **Missile warning:** CIG's official local telemetry, read only. The game sends one "incoming missile" light. It does not say whether that
+  means a lock or a missile in the air. The red pulses 1.5 times a second, under the limit of 3 for people sensitive to flashing;
+  a steady red can be chosen.
+- **The light:** Govee's documented LAN commands, plus its undocumented color stream. A Govee update could break that. Lights never confirm a
+  command, so the app cannot tell whether one arrived.
+
+## For developers
+
+```powershell
+python -m pip install -r requirements.txt
+python launch.py
+python -m unittest discover -s tests
+```
+
+`docs/HANDOFF.md` has the state and next step. Code is MIT (`LICENSE`); the telemetry schema keeps CIG's terms (`third_party/`). Qt is used
+under the LGPL.

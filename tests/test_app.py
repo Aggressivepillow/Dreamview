@@ -1,0 +1,121 @@
+"""Telemetry against a stand-in game server, the saved choices, and the window (offscreen, no light)."""
+import os
+import tempfile
+import threading
+import time
+import unittest
+from concurrent import futures
+from pathlib import Path
+from unittest.mock import patch
+
+os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+import grpc
+from PySide6.QtWidgets import QApplication
+
+from dreamview import game_telemetry as t
+from dreamview import passphrase_store,settings
+from dreamview.window import Window
+
+APP=QApplication.instance() or QApplication([])
+
+
+def frame(number,light=None):
+    f=t.messages()[1]();f.header.sequence=number
+    if light is not None:f.vehicle.state.annunciators.misl=light
+    return f
+
+
+class Game(grpc.GenericRpcHandler):
+    def __init__(self,frames):self.frames=frames
+    def service(self,details):
+        if details.method!=t.METHOD:return None
+        def stream(request,context):
+            if dict(context.invocation_metadata()).get('authorization')!='Bearer right':context.abort(grpc.StatusCode.UNAUTHENTICATED,'')
+            yield from self.frames
+            while context.is_active():time.sleep(0.02)
+        request,answer=t.messages();return grpc.unary_stream_rpc_method_handler(stream,request.FromString,answer.SerializeToString)
+
+
+class Telemetry(unittest.TestCase):
+    def test_light(self):
+        self.assertFalse(t.missile(frame(1)))
+        for value,want in ((0,False),(1,False),(2,False),(3,True),(4,True),(5,True),(6,True)):self.assertEqual(t.missile(frame(1,value)),want,value)
+
+    def watch(self,secret,frames):
+        server=grpc.server(futures.ThreadPoolExecutor(2));server.add_generic_rpc_handlers((Game(frames),));port=server.add_insecure_port('127.0.0.1:0');server.start()
+        self.addCleanup(server.stop,0);seen=threading.Semaphore(0)
+        w=t.Watch(secret,seen.release,channel=lambda:grpc.insecure_channel(f'127.0.0.1:{port}',options=[('grpc.enable_http_proxy',0)]));w.start();self.addCleanup(w.stop);return w,seen
+
+    def test_stream(self):
+        w,seen=self.watch('right',[frame(1,2),frame(2,5),frame(2,5),frame(3,1),frame(4,6)])
+        self.assertTrue(seen.acquire(timeout=5) and seen.acquire(timeout=5));self.assertFalse(seen.acquire(timeout=0.3));self.assertEqual(w.status,t.CONNECTED)
+        w.stop(3);self.assertFalse(w.thread.is_alive())
+
+    def test_wrong_passphrase_stops(self):
+        w,_=self.watch('wrong',[]);w.thread.join(5);self.assertFalse(w.thread.is_alive());self.assertEqual(w.status,t.REJECTED);self.assertNotIn('wrong',w.status)
+
+    def test_passphrase_rules(self):
+        for bad in ('',None,'a'*129,'é','a\nb'):self.assertFalse(t.valid_passphrase(bad))
+
+
+class Saved(unittest.TestCase):
+    def test_round_trip_and_damage(self):
+        with tempfile.TemporaryDirectory() as d:
+            settings.save(d,dict(settings.DEFAULTS,address='192.168.1.9',segments=20));self.assertEqual(settings.load(d)['segments'],20)
+            for raw in ('{','[]','{"segments":true,"address":"8.8.8.8","layout":"x","brightness":900}','['*9000):
+                (Path(d)/settings.FILE).write_text(raw);self.assertEqual(settings.load(d),settings.DEFAULTS)
+
+
+class FakeSync:
+    made=[]
+    def __init__(self,config):self.config=config;self.status='ok';self.on=False;self.shown=None;self.route=();self.warnings=self.tests=0;self.stopped=False;self.made.append(self)
+    def start(self):pass
+    def stop(self):self.stopped=True
+    def ended(self):return False
+    def warn(self):self.warnings+=1
+    def test(self):self.tests+=1
+
+
+class FakeWatch:
+    def __init__(self,secret,lit):self.lit=lit;self.status='watching';self.stopped=False
+    def start(self):pass
+    def stop(self):self.stopped=True
+
+
+class Windowed(unittest.TestCase):
+    def setUp(self):
+        FakeSync.made=[];d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.dir=Path(d.name);self.w=self.open()
+    def open(self,find=lambda:[]):
+        w=Window(self.dir,sync=FakeSync,watch=FakeWatch,find=find);self.addCleanup(w.close);return w
+
+    def test_needs_a_light_then_runs_and_is_remembered(self):
+        w=self.w;w.power.click();self.assertIn('Find your light',w.status.text());self.assertEqual(FakeSync.made,[])
+        w.found([('192.168.1.9','H6609')],'');self.assertEqual((w.saved['address'],w.segments.value()),('192.168.1.9',10));self.assertEqual(len(FakeSync.made),1)
+        w.brightness.setValue(40);w.apply();self.assertTrue(FakeSync.made[0].stopped);self.assertEqual(FakeSync.made[1].config.brightness,40)
+        w.close();self.assertTrue(FakeSync.made[1].stopped);again=self.open();self.assertEqual(FakeSync.made[-1].config.address,'192.168.1.9');self.assertTrue(again.power.isChecked())
+        again.power.click();self.assertIsNone(again.sync);self.assertFalse(settings.load(self.dir)['on'])
+
+    def test_bars_and_test_button(self):
+        w=self.w;w.found([('192.168.1.9','H6056')],'');self.assertEqual(w.saved['layout'],'bars');self.assertEqual(w.segments.value(),6);w.test.click();self.assertEqual(FakeSync.made[-1].tests,1)
+
+    def test_nothing_found_and_port_taken(self):
+        self.w.found([],'');self.assertIn('No light answered',self.w.light_note.text());self.w.found([],'OSError');self.assertIn('Could not search',self.w.light_note.text())
+
+    def test_public_address_is_never_used(self):
+        self.w.address.setText('8.8.8.8');self.w.power.click();self.assertEqual(self.w.saved['address'],'');self.assertEqual(FakeSync.made,[])
+
+    def test_missile_reaches_the_lights(self):
+        w=self.w;w.found([('192.168.1.9','H6609')],'')
+        with patch.object(passphrase_store,'load',lambda _:'right'):w.power.click();w.watch.lit();self.assertEqual(w.sync.warnings,1)
+        watch=w.watch;w.missile.click();w.apply();self.assertTrue(watch.stopped);self.assertIsNone(w.watch)
+
+    def test_search_thread(self):
+        w=self.open(find=lambda:[('192.168.1.7','H6609')]);w.seek.click();end=time.monotonic()+5
+        while w.searching and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
+        self.assertEqual(w.saved['address'],'192.168.1.7')
+
+    def test_a_bad_passphrase_is_not_kept(self):
+        self.w.secret.setText('é');self.w.keep.click();self.assertIn('not a passphrase',self.w.game_note.text());self.assertEqual(self.w.secret.text(),'')
+
+
+if __name__=='__main__':unittest.main()
