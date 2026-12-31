@@ -18,6 +18,7 @@ ANSWERS=4002
 COMMANDS=4003
 HOME=tuple(ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16'))
 MODEL=re.compile(r'[A-Z0-9]{4,8}\Z')
+DEVICE=re.compile(r'[0-9A-Fa-f:]{8,40}\Z')
 MOST=75            # segments in one message
 # How many colours a model takes at once, from public lists of other projects. Anything else starts at 10 and can be changed.
 SEGMENTS={'H6609':10,'H6167':10,'H6168':20,'H6046':20,'H6047':20,'H6048':20,'H6056':6,'H612F':12,'H618C':15,'H619A':20,'H619B':15,
@@ -58,12 +59,12 @@ def whole(color):
 
 
 def answered(raw,sender):
-    """(address, model) from one answer, or None. The address is where the message came from, never what it claims."""
+    """(address, model, device id) from one answer, or None. The address is where the message came from, never what it claims."""
     try:data=json.loads(raw.decode('utf-8'))['msg']
     except (ValueError,KeyError,TypeError,RecursionError):return None
     if not isinstance(data,dict) or data.get('cmd')!='scan' or not isinstance(data.get('data'),dict):return None
-    address=private(sender);model=data['data'].get('sku')
-    return (address,model if isinstance(model,str) and MODEL.match(model) else '') if address else None
+    address=private(sender);model=data['data'].get('sku');device=data['data'].get('device')
+    return (address,model if isinstance(model,str) and MODEL.match(model) else '',device if isinstance(device,str) and DEVICE.match(device) else '') if address else None
 
 
 def interfaces():
@@ -73,7 +74,7 @@ def interfaces():
 
 
 def find(seconds=3.0,clock=time.monotonic):
-    """[(address, model)] of the lights that answer. Raises OSError when port 4002 is taken, for example by another light program."""
+    """[(address, model, device id)] of the lights that answer. Raises OSError when port 4002 is taken, for example by another light program."""
     found={}
     with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
         s.bind(('',ANSWERS));s.settimeout(0.25);ask=message('scan',{'account_topic':'reserve'});sent=0
@@ -89,8 +90,8 @@ def find(seconds=3.0,clock=time.monotonic):
             except TimeoutError:continue
             except ConnectionResetError:continue      # Windows reports an earlier message nobody took
             got=answered(raw,sender)
-            if got:found[got[0]]=got[1]
-    return sorted(found.items())
+            if got:found[got[0]]=got
+    return sorted(found.values())
 
 
 class Light:

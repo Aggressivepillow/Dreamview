@@ -3,13 +3,14 @@ import json
 import os
 from pathlib import Path
 
-from .govee_lan import MODEL,MOST,private
+from .govee_lan import DEVICE,MODEL,MOST,private
 from .screen_colors import CORNERS,LAYOUTS
 
 FILE='settings.json'
 LIMIT=64*1024
-DEFAULTS=dict(on=False,address='',model='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',match=True,
-              missile=True,games_only=True,streams=True,steady=False,brightness=80)
+MANY=16             # lights
+DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,lights=[])
+LIGHT=dict(name='',address='',model='',device='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',streams=True)
 
 
 def folder():
@@ -18,25 +19,33 @@ def folder():
     return Path(os.environ.get('LOCALAPPDATA') or Path.home()/'.local'/'share')/'Dreamview'
 
 
+def allowed(key,value):
+    if key=='address':return value==private(value)
+    if key=='model':return not value or bool(MODEL.match(value))
+    if key=='device':return not value or bool(DEVICE.match(value))
+    if key=='segments':return 1<=value<=MOST
+    if key=='brightness':return 5<=value<=100
+    if key=='layout':return value in LAYOUTS
+    if key=='corner':return value in CORNERS
+    return len(value)<=(40 if key=='name' else 200) if key in ('name','screen') else True
+
+
+def cleaned(raw,defaults):
+    return {k:raw[k] if type(raw.get(k)) is type(d) and allowed(k,raw[k]) else d for k,d in defaults.items()}
+
+
 def checked(raw):
-    out=dict(DEFAULTS)
-    if not isinstance(raw,dict):return out
-    for key,default in DEFAULTS.items():
-        value=raw.get(key)
-        if type(value) is not type(default):continue
-        if key=='address' and value!=private(value) or key=='model' and value and not MODEL.match(value):continue
-        if key=='segments' and not 1<=value<=MOST or key=='brightness' and not 5<=value<=100:continue
-        if key=='layout' and value not in LAYOUTS or key=='corner' and value not in CORNERS or key=='screen' and len(value)>200:continue
-        out[key]=value
-    return out
+    raw=raw if isinstance(raw,dict) else {};out=cleaned(raw,DEFAULTS)
+    lights=out['lights'] if 'lights' in raw else [raw] if raw.get('address') else []         # 0.1.0 kept its one light at the top level
+    out['lights']=[x for x in (cleaned(l,LIGHT) for l in lights[:MANY] if isinstance(l,dict)) if x['address']];return out
 
 
 def load(data):
     """Saved choices, with defaults for anything missing or damaged."""
     try:
         with (Path(data)/FILE).open('rb') as f:raw=f.read(LIMIT+1)
-        return checked(json.loads(raw.decode('utf-8'))) if len(raw)<=LIMIT else dict(DEFAULTS)
-    except (OSError,ValueError,RecursionError):return dict(DEFAULTS)
+        return checked(json.loads(raw.decode('utf-8'))) if len(raw)<=LIMIT else checked(None)
+    except (OSError,ValueError,RecursionError):return checked(None)
 
 
 def save(data,values):

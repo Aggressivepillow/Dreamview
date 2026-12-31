@@ -1,6 +1,6 @@
 """Lights that follow the game: the colours at the edges of the screen, and red on a missile warning.
 
-One background thread, which runs only while the switch is on. The red comes from the game's missile warning light in telemetry; the game
+One background thread for all lights (Rig), which runs only while the switch is on; a Sync is one light and its next step. The red comes from the game's missile warning light in telemetry; the game
 does not tell a lock from a missile in the air. Works without the screen: the red alone never takes a picture.
 """
 import threading
@@ -48,40 +48,53 @@ def windows_filled(at):
     return filled(*at)
 
 
+class Screens:
+    """Shares one Screen between the lights that follow it: Windows gives a program only one per screen. One picture per round."""
+    def __init__(self,make):self.make=make;self.open_ones={};self.round=0
+    def open(self,at):
+        real=self.open_ones.get(at)
+        if real is None:real=self.open_ones[at]=_Real(self.make(at))
+        real.users+=1;return _Handle(self,at,real)
+
+
+class _Real:
+    def __init__(self,screen):self.screen=screen;self.users=0;self.round=None;self.last=None
+
+
+class _Handle:
+    def __init__(self,pool,at,real):self.pool,self.at,self.real=pool,at,real;self.held=True
+    def picture(self):
+        real=self.real
+        if self.pool.open_ones.get(self.at) is not real:raise OSError('It was lost. Trying again.')
+        if real.round!=self.pool.round:
+            try:real.last=real.screen.picture();real.round=self.pool.round
+            except Exception:self.end();raise
+        return real.last
+    def end(self):
+        if self.pool.open_ones.get(self.at) is self.real:del self.pool.open_ones[self.at];self.real.screen.close()
+    def close(self):
+        if not self.held:return
+        self.held=False;self.real.users-=1
+        if not self.real.users:self.end()
+
+
 class Sync:
     def __init__(self,config,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic):
         self.config=config;self.make_screen=screen;self.filled=filled;self.clock=clock;self.light=light(config.address)
         self.route=colors.path(config.layout,config.corner,config.clockwise);self.places=None;self.shape=None
         self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.on=False;self.due=[];self.ready=0.0
         self.shown=None;self.sent=None;self.sent_at=0.0;self.warned=self.began=None;self.test_until=0.0
-        self.status='Starting.';self.problem='';self.wake=threading.Event();self.ending=False;self.thread=None
+        self.status='Starting.';self.problem='';self.next=0.0;self.failed=False
 
-    # Called from the window --------------------------------------------------------------------------------------
-    def start(self):self.thread=threading.Thread(target=self.run,name='dreamview-lights',daemon=True);self.thread.start()
+    def warn(self):self.warned=self.clock()
 
-    def ended(self):return self.thread is not None and not self.thread.is_alive()
+    def test(self):self.test_until=self.clock()+TEST
 
-    def warn(self):
-        """The missile light is on now. Call again while it stays on. Safe from any thread."""
-        self.warned=self.clock();self.wake.set()
-
-    def test(self):self.test_until=self.clock()+TEST;self.wake.set()
-
-    def stop(self,wait=1.0):
-        self.ending=True;self.wake.set()
-        if self.thread is not None:self.thread.join(wait)
-
-    # The thread --------------------------------------------------------------------------------------------------
-    def run(self):
-        try:
-            while not self.ending:
-                self.wake.clear();pause=self.step(self.clock())
-                if not self.ending:self.wake.wait(pause) if pause>1/FPS else time.sleep(pause)
-        except Exception as exc:self.status='The lights stopped ('+type(exc).__name__+'). Switch them off and on again.'
-        finally:
-            try:self.let_go()
-            except OSError:pass
-            self.drop_screen();self.light.close()
+    def finish(self):
+        """Give the light and the screen back, whatever state they are in."""
+        try:self.let_go()
+        except OSError:pass
+        self.drop_screen()
 
     def step(self,now):
         """One frame. Returns how long to wait for the next."""
@@ -98,7 +111,7 @@ class Sync:
             return IDLE
         try:
             if alarm:wanted=[colors.alarm(now-self.began,c.steady)]*c.segments;self.shown=wanted;self.status='Missile warning.'
-            elif testing:wanted=self.pattern();self.shown=wanted;self.status='Test: left red, top green, right blue, bottom white.'
+            elif testing:wanted=self.pattern();self.shown=wanted;self.status='Test: left red, right blue.' if len(self.route)==1 else 'Test: left red, top green, right blue, bottom white.'
             else:
                 wanted=self.seen(now)
                 if wanted is None:
@@ -112,7 +125,7 @@ class Sync:
 
     def pattern(self):
         w,h=self.shape or (160,68)
-        return [colors.SIDE_COLORS[s] for s in colors.sides(self.route,self.config.segments,w,h)]
+        return colors.pattern(self.route,self.config.segments,w,h)
 
     def seen(self,now):
         """The colours of the screen, or None when there is no picture (yet)."""
@@ -153,3 +166,53 @@ class Sync:
     def drop_screen(self):
         if self.screen is not None:self.screen.close();self.screen=None
         self.retry=0.0
+
+
+class Rig:
+    """All the lights, on one thread. A light that fails does not stop the others."""
+    def __init__(self,configs,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic):
+        self.configs=list(configs);self.clock=clock;self.screens=Screens(screen);self.lamps=[];self.wake=threading.Event();self.ending=False;self.thread=None
+        try:
+            for c in self.configs:self.lamps.append(Sync(c,light=light,screen=self.screens.open,filled=filled,clock=clock))
+        except BaseException:
+            for lamp in self.lamps:lamp.light.close()
+            raise
+
+    # Called from the window --------------------------------------------------------------------------------------
+    def start(self):self.thread=threading.Thread(target=self.run,name='dreamview-lights',daemon=True);self.thread.start()
+
+    def ended(self):return self.thread is not None and not self.thread.is_alive()
+
+    def lamp(self,address):return next((x for x in self.lamps if x.config.address==address),None)
+
+    def warn(self):
+        """The missile light is on now. Call again while it stays on. Safe from any thread."""
+        now=self.clock();fresh=False
+        for lamp in self.lamps:fresh|=lamp.warned is None or now-lamp.warned>=HOLD;lamp.warned=now
+        if fresh:self.wake.set()         # once per warning: a light that can't be reached keeps its longer wait
+
+    def test(self,address):
+        lamp=self.lamp(address)
+        if lamp is not None:lamp.test();self.wake.set()
+
+    def stop(self,wait=1.0):
+        self.ending=True;self.wake.set()
+        if self.thread is not None:self.thread.join(wait)
+
+    # The thread --------------------------------------------------------------------------------------------------
+    def run(self):
+        try:
+            while not self.ending:
+                urgent=self.wake.is_set();self.wake.clear();pause=self.round(self.clock(),urgent)
+                if not self.ending:self.wake.wait(pause) if pause>1/FPS else time.sleep(pause)
+        finally:
+            for lamp in self.lamps:lamp.finish();lamp.light.close()
+
+    def round(self,now,urgent=False):
+        """One step for every light that is due, all with the same time so that the red pulses together. Returns how long to wait."""
+        self.screens.round+=1
+        for lamp in self.lamps:
+            if lamp.failed or not urgent and lamp.next>now+0.5/FPS:continue
+            try:lamp.next=lamp.step(now)+self.clock()
+            except Exception as exc:lamp.failed=True;lamp.finish();lamp.status='Stopped ('+type(exc).__name__+'). Turn the lights off and on again.'
+        return max(0.001,min((x.next for x in self.lamps if not x.failed),default=now+IDLE)-self.clock())

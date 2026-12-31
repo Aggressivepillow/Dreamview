@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication,QCheckBox,QComboBox,QFormLayout,QFra
 from . import VERSION,govee_lan,passphrase_store,settings
 from . import screen_colors as colors
 from .game_telemetry import Watch,valid_passphrase
-from .light_sync import Config,Sync
+from .light_sync import Config,Rig
 
 STYLE='''
 QWidget{background:#232327;color:#e6e4ea;font-size:14px;}
@@ -64,8 +64,8 @@ class Preview(QWidget):
 
 
 class Window(QWidget):
-    def __init__(self,data=None,*,sync=Sync,watch=Watch,find=govee_lan.find):
-        super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.make_sync,self.make_watch,self.find=sync,watch,find
+    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find):
+        super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.lights=self.saved['lights'] or [dict(settings.LIGHT)];self.index=0;self.make_sync,self.make_watch,self.find=sync,watch,find
         self.sync=self.watch=None;self.searching=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
         self.answers=Answers(self);self.answers.found.connect(self.found);self.wheel=Wheel(self);self.build();self.fill()
         self.timer=QTimer(self);self.timer.setInterval(66);self.timer.timeout.connect(self.tick);self.timer.start()
@@ -89,27 +89,30 @@ class Window(QWidget):
         self.power=QPushButton();self.power.setObjectName('main');self.power.setCheckable(True);top.addWidget(self.power);self.column.addLayout(top)
         self.status=self.note();self.column.addWidget(self.status);self.preview=Preview();self.column.addWidget(self.preview)
 
-        form=self.card('Your light');self.seek=QPushButton('Find my lights');form.addRow(self.seek)
-        self.lights=QComboBox();self.lights.setAccessibleName('Lights found');form.addRow('Found',self.lights)
+        form=self.card('Your lights');self.seek=QPushButton('Find my lights');form.addRow(self.seek)
+        self.which=QComboBox();form.addRow('Light',self.which)
+        self.name=QLineEdit();self.name.setPlaceholderText('For example Top monitor');self.name.setMaxLength(40);form.addRow('Name',self.name)
         self.address=QLineEdit();self.address.setPlaceholderText('For example 192.168.1.50');self.address.setMaxLength(40);form.addRow('IP address',self.address)
+        row=QHBoxLayout();self.add=QPushButton('Add a light by address');self.remove=QPushButton('Remove this light');row.addWidget(self.add);row.addWidget(self.remove);row.addStretch(1);form.addRow(row)
         self.light_note=self.note(FIND_HELP);form.addRow(self.light_note)
 
         form=self.card('What it does');self.match=QCheckBox('Match the colors at the edges of my screen');form.addRow(self.match)
         self.games_only=QCheckBox('Only while a game fills the screen');form.addRow(self.games_only)
-        self.screen=QComboBox();form.addRow('Screen with the light',self.screen)
         self.missile=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.missile)
         self.steady=QCheckBox('Steady red instead of a pulse');form.addRow(self.steady)
         self.brightness=QSlider(Qt.Orientation.Horizontal);self.brightness.setRange(5,100);self.brightness.setAccessibleName('Brightness');form.addRow('Brightness',self.brightness)
 
-        form=self.card('How it is mounted');self.test=QPushButton('Test for 8 seconds');form.addRow(self.test)
-        form.addRow(self.note('The test shows left red, top green, right blue and bottom white. If a side is wrong, change the corner or the direction.'))
+        form=self.card('Where this light is');self.mounted=self.note();form.addRow(self.mounted);self.test=QPushButton('Test this light for 8 seconds');form.addRow(self.test)
+        form.addRow(self.note('The test shows left red, top green, right blue and bottom white. A strip shows its left half red and its right half blue. '
+                              'If a side is wrong, change the corner or the direction.'))
+        self.screen=QComboBox();form.addRow('Follows this screen',self.screen)
         self.layout_=QComboBox()
         for key,words in colors.LAYOUTS.items():self.layout_.addItem(words,key)
-        form.addRow('Where the light runs',self.layout_)
+        form.addRow('How the light runs',self.layout_)
         self.corner=QComboBox()
         for key in colors.CORNERS:self.corner.addItem(key.capitalize(),key)
         form.addRow('Starts at, seen from the front',self.corner)
-        self.direction=QComboBox();self.direction.addItem('Clockwise',True);self.direction.addItem('Counterclockwise',False);form.addRow('Then goes',self.direction)
+        self.direction=QComboBox();form.addRow('Then goes',self.direction)
         self.segments=QSpinBox();self.segments.setRange(1,govee_lan.MOST);form.addRow('Sections',self.segments)
         self.streams=QCheckBox('Separate color per section');self.streams.setToolTip('Switch off for a light that only takes one color at a time.');form.addRow(self.streams)
 
@@ -124,48 +127,89 @@ class Window(QWidget):
         for screen in QGuiApplication.screens():
             g=screen.geometry();r=screen.devicePixelRatio();main=screen is QGuiApplication.primaryScreen()
             self.screen.addItem(f'{screen.name() or "Screen"} ({round(g.width()*r)} x {round(g.height()*r)}){", main" if main else ""}',screen.name())
-        primary=QGuiApplication.primaryScreen();self.screen.setCurrentIndex(max(0,self.screen.findData(s['screen'] or (primary.name() if primary else ''))))
-        self.lights.setEnabled(False);self.address.setText(s['address']);self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
-        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.layout_.setCurrentIndex(self.layout_.findData(s['layout']))
-        self.corner.setCurrentIndex(self.corner.findData(s['corner']));self.direction.setCurrentIndex(0 if s['clockwise'] else 1)
-        self.segments.setValue(s['segments']);self.streams.setChecked(s['streams']);self.power.setChecked(s['on']);self.enable()
-        self.seek.clicked.connect(self.search);self.lights.activated.connect(self.pick);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
+        self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
+        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.power.setChecked(s['on']);self.show_light()
+        self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction):box.currentIndexChanged.connect(self.change)
-        self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.address.textEdited.connect(self.change)
+        self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
         self.keep.clicked.connect(self.keep_secret);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
-    def change(self,*_):self.enable();self.later.start()
+    def change(self,*_):self.enable();self.store();self.label();self.later.start()
+
+    def title(self,i):
+        x=self.lights[i];return x['name'] or (x['model'] or f'Light {i+1}')+(' at '+x['address'] if x['address'] else '')
+
+    def label(self):
+        """The names in the list, and which one the cards below are about."""
+        names=[self.title(i) for i in range(len(self.lights))]
+        if [self.which.itemText(i) for i in range(self.which.count())]!=names:self.which.clear();self.which.addItems(names)
+        self.which.setCurrentIndex(self.index);self.which.setEnabled(len(names)>1);self.mounted.setText('These choices are for: '+names[self.index])
+        self.add.setEnabled(len(names)<settings.MANY);self.remove.setEnabled(len(names)>1 or bool(self.lights[0]['address']))
+
+    def show_light(self):
+        """Put the chosen light into the fields, without that counting as a change."""
+        x=self.lights[self.index];primary=QGuiApplication.primaryScreen();fields=(self.screen,self.layout_,self.corner,self.direction,self.segments,self.streams)
+        for w in fields:w.blockSignals(True)
+        self.name.setText(x['name']);self.address.setText(x['address']);self.screen.setCurrentIndex(max(0,self.screen.findData(x['screen'] or (primary.name() if primary else ''))))
+        self.layout_.setCurrentIndex(self.layout_.findData(x['layout']));self.corner.setCurrentIndex(self.corner.findData(x['corner']))
+        self.ways();self.direction.setCurrentIndex(self.direction.findData(x['clockwise']));self.segments.setValue(x['segments']);self.streams.setChecked(x['streams'])
+        for w in fields:w.blockSignals(False)
+        self.enable();self.label()
+
+    def ways(self):
+        """Words for the direction that fit the layout. Clockwise is left to right along the top and right to left along the bottom."""
+        words={'top':('Left to right','Right to left'),'bottom':('Right to left','Left to right')}.get(self.layout_.currentData(),('Clockwise','Counterclockwise'))
+        if [self.direction.itemText(i) for i in range(self.direction.count())]==list(words):return
+        kept=self.direction.currentData();held=self.direction.blockSignals(True);self.direction.clear()
+        for word,way in zip(words,(True,False)):self.direction.addItem(word,way)
+        self.direction.setCurrentIndex(1 if kept is False else 0);self.direction.blockSignals(held)
+
+    def store(self):
+        """Take the fields over into the chosen light."""
+        self.lights[self.index]=dict(self.lights[self.index],name=self.name.text().strip(),address=govee_lan.private(self.address.text()),segments=self.segments.value(),
+            layout=self.layout_.currentData(),corner=self.corner.currentData(),clockwise=self.direction.currentData(),screen=self.screen.currentData() or '',streams=self.streams.isChecked())
+
+    def choose(self,i):self.index=i;self.show_light();self.tick()
+
+    def add_light(self):self.lights.append(dict(settings.LIGHT));self.choose(len(self.lights)-1);self.address.setFocus()
+
+    def remove_light(self):
+        del self.lights[self.index]
+        if not self.lights:self.lights.append(dict(settings.LIGHT))
+        self.index=min(self.index,len(self.lights)-1);self.show_light();self.apply()
 
     def enable(self):
-        around=self.layout_.currentData()=='around';bars=self.layout_.currentData()=='bars'
-        self.games_only.setEnabled(self.match.isChecked());self.screen.setEnabled(self.match.isChecked());self.steady.setEnabled(self.missile.isChecked())
+        self.ways();around=self.layout_.currentData()=='around';bars=self.layout_.currentData()=='bars'
+        self.games_only.setEnabled(self.match.isChecked());self.steady.setEnabled(self.missile.isChecked())
         self.corner.setEnabled(around or bars);self.direction.setEnabled(not bars)
 
     def choices(self):
-        address=self.address.text().strip()
-        return dict(self.saved,on=self.power.isChecked(),address=govee_lan.private(address),segments=self.segments.value(),layout=self.layout_.currentData(),
-                    corner=self.corner.currentData(),clockwise=self.direction.currentData(),screen=self.screen.currentData() or '',match=self.match.isChecked(),
-                    missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),streams=self.streams.isChecked(),steady=self.steady.isChecked(),
-                    brightness=self.brightness.value())
+        return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
+                    steady=self.steady.isChecked(),brightness=self.brightness.value(),lights=[dict(x) for x in self.lights if x['address']])
 
-    def config(self):
-        s=self.saved;screens=QGuiApplication.screens();chosen=next((x for x in screens if x.name()==s['screen']),QGuiApplication.primaryScreen())
-        at=chosen.geometry().topLeft()          # Qt leaves the corner of a scaled screen in Windows' own coordinates
-        return Config(s['address'],s['segments'],s['layout'],s['corner'],s['clockwise'],(at.x(),at.y()),s['match'],s['missile'],s['games_only'],s['streams'],s['brightness'],s['steady'])
+    def configs(self):
+        """One Config per light; an address typed twice counts once."""
+        s=self.saved;screens=QGuiApplication.screens();out={}
+        for x in s['lights']:
+            chosen=next((q for q in screens if q.name()==x['screen']),QGuiApplication.primaryScreen())
+            at=chosen.geometry().topLeft()          # Qt leaves the corner of a scaled screen in Windows' own coordinates
+            out.setdefault(x['address'],Config(x['address'],x['segments'],x['layout'],x['corner'],x['clockwise'],(at.x(),at.y()),s['match'],s['missile'],
+                                               s['games_only'],x['streams'],s['brightness'],s['steady']))
+        return list(out.values())
 
     def apply(self):
         """Save the choices and run with them."""
-        self.later.stop();self.saved=self.choices()
+        self.later.stop();self.store();self.saved=self.choices()
         try:settings.save(self.data,self.saved)
         except OSError as exc:self.light_note.setText('Could not save your choices ('+type(exc).__name__+').')
-        if not self.saved['on'] or not self.saved['address']:self.halt()
+        if not self.saved['on'] or not self.saved['lights']:self.halt()
         else:
-            config=self.config()
-            if self.sync is None or self.sync.config!=config or self.sync.ended():
+            configs=self.configs()
+            if self.sync is None or self.sync.configs!=configs or self.sync.ended():
                 if self.sync is not None:self.sync.stop()
-                try:self.sync=self.make_sync(config);self.sync.start()
+                try:self.sync=self.make_sync(configs);self.sync.start()
                 except (OSError,ValueError) as exc:self.sync=None;self.light_note.setText('Could not start ('+type(exc).__name__+').')
             self.listen()
         self.tick()
@@ -192,7 +236,7 @@ class Window(QWidget):
     def try_out(self):
         if not self.power.isChecked():self.power.setChecked(True)
         else:self.apply()
-        if self.sync is not None:self.sync.test()
+        if self.sync is not None:self.sync.test(self.lights[self.index]['address'])
         self.tick()
 
     # Finding -----------------------------------------------------------------------------------------------------
@@ -207,26 +251,21 @@ class Window(QWidget):
         threading.Thread(target=work,name='dreamview-find',daemon=True).start()
 
     def found(self,rows,problem):
-        self.searching=False;self.seek.setEnabled(True);self.seek.setText('Find my lights');self.lights.clear()
-        for address,model in rows:self.lights.addItem(f'{model or "Govee light"} at {address}',(address,model))
-        self.lights.setEnabled(bool(rows))
-        if problem:self.light_note.setText('Could not search ('+problem+'). Close Govee Desktop, SignalRGB or another light program and try again, or type the address.')
-        elif not rows:self.light_note.setText('No light answered. '+FIND_HELP)
-        else:
-            self.light_note.setText('Found. Press Test to see it light up.')
-            known=[i for i in range(len(rows)) if rows[i][0]==self.saved['address']]
-            self.lights.setCurrentIndex(known[0] if known else 0)
-            if not known:self.pick()
-
-    def pick(self,*_):
-        chosen=self.lights.currentData()
-        if not chosen:return
-        address,model=chosen
-        if model!=self.saved['model'] or address!=self.saved['address']:
-            self.saved['model']=model;self.address.setText(address)
-            if model in govee_lan.SEGMENTS:self.segments.setValue(govee_lan.SEGMENTS[model])
-            if model in govee_lan.BARS:self.layout_.setCurrentIndex(self.layout_.findData('bars'))
-        self.apply()
+        self.searching=False;self.seek.setEnabled(True);self.seek.setText('Find my lights')
+        if problem:self.light_note.setText('Could not search ('+problem+'). Close Govee Desktop, SignalRGB or another light program and try again, or type the address.');return
+        if not rows:self.light_note.setText('No light answered. '+FIND_HELP);return
+        self.store();new=[]
+        def same(x,address,device):return x['device']==device if x['device'] and device else x['address']==address
+        for address,model,device in rows:
+            known=next((x for x in self.lights if same(x,address,device)),None)
+            if known is None:
+                if sum(bool(x['address']) for x in self.lights)+len(new)>=settings.MANY:break
+                known=dict(settings.LIGHT,segments=govee_lan.SEGMENTS.get(model,10),layout='bars' if model in govee_lan.BARS else 'around');new.append(known)
+            known.update(address=address,model=model,device=device)         # the router may have given it another address
+        chosen=self.lights[self.index];self.lights=[x for x in self.lights if x['address'] or x['name']]+new
+        self.index=next((i for i,x in enumerate(self.lights) if x is chosen),min(len(self.lights)-len(new),len(self.lights)-1));self.show_light();self.apply()
+        count=len(rows);self.light_note.setText('Found. Press Test to see it light up.' if count==1 else
+            f'Found {count} lights. Choose one under Light and press Test to see which it is, then set its name, screen and layout. Repeat for the others.')
 
     # The passphrase ----------------------------------------------------------------------------------------------
     def keep_secret(self):
@@ -244,10 +283,12 @@ class Window(QWidget):
 
     # What it says ------------------------------------------------------------------------------------------------
     def tick(self):
-        on=self.power.isChecked();self.power.setText('Turn off' if on else 'Turn on')
-        self.status.setText('Off.' if not on else self.sync.status if self.sync is not None else 'Find your light first, or type its address.')
-        shown=self.sync.shown if self.sync is not None and self.sync.on else None
-        if not self.isMinimized():self.preview.show_colors(self.sync.route if self.sync is not None else (),shown)
+        on=self.power.isChecked();self.power.setText('Turn off' if on else 'Turn on');lamps=self.sync.lamps if self.sync is not None else []
+        names={x['address']:self.title(i) for i,x in reversed(list(enumerate(self.lights)))}
+        said=[x.status if len(lamps)==1 else names.get(x.config.address,x.config.address)+': '+x.status for x in lamps]
+        self.status.setText('Off.' if not on else '\n'.join(said) or 'Find your light first, or type its address.')
+        lamp=next((x for x in lamps if x.config.address==self.lights[self.index]['address']),None)
+        if not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText(self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
