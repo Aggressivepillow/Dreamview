@@ -1,6 +1,6 @@
 """Looks for a newer Dreamview on its GitHub releases page and, after a click, fetches and starts that installer.
 
-The only thing in Dreamview that uses the internet. It asks GitHub for the newest release and sends nothing about the player. The installer
+With pc_engine.py, which uses these checks too, the only thing in Dreamview that uses the internet. It asks GitHub for the newest release and sends nothing about the player. The installer
 must come from this repository and match the SHA-256 that GitHub lists for it. Updates are not signed: whoever can publish a release here can
 update the app.
 """
@@ -81,9 +81,9 @@ def place(data):return Path(data)/'update'
 def tidy(data):shutil.rmtree(place(data),ignore_errors=True)
 
 
-def download(update,data,progress=lambda share:None,get=fetch,stopped=lambda:False):
-    """The path of the checked installer. Nothing is left behind when it does not match."""
-    path=place(data)/SETUP;part=path.with_suffix('.partial');sha=hashlib.sha256();done=0
+def download(update,data,progress=lambda share:None,get=fetch,stopped=lambda:False,name=SETUP,folder='update'):
+    """The path of the checked file. Nothing is left behind when it does not match."""
+    path=Path(data)/folder/name;part=path.with_suffix('.partial');sha=hashlib.sha256();done=0
     try:
         path.parent.mkdir(parents=True,exist_ok=True)
         with get(update.url) as r,part.open('wb') as f:

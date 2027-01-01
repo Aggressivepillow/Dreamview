@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.10.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.11.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning and turn yellow or red on low ship readings, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -48,6 +48,9 @@ so it kept its own color. The owner then reported that all seem to work.
 **Ship warnings (0.9.0):** each light can warn (yellow, then red, steady) for ship health, shields, hydrogen fuel, quantum fuel or the player's health.
 Linked lights default to ship health at 75% and 40%; these thresholds are our guess, not the game's. The telemetry has one health number for the whole
 ship, not the hull alone. A light can instead show a level bar (`bar`). A missile warning wins over both. Not tried in a real game. `lamp.source` is `'gauge'` while one shows.
+
+**One app (owner approved 2027-01-01):** the owner uses only Dreamview; ClosedRGB stays a separate GPL program shipped as its "PC engine". 0.11.0 installs or updates it and
+opens its window from the PC lights card (`pc_engine.py`; needs a ClosedRGB release of 1.1.0 or newer). Next: its controls inside Dreamview. Not tried on the owner's PC.
 
 **PC lights (0.10.0):** OpenRGB was replaced by ClosedRGB (its `include/GameLink.h` has the block's layout; needs ClosedRGB 1.1.0). The game color is the average of
 what linked lights take from the screen, so it needs screen matching on. Switches for colors, missile and

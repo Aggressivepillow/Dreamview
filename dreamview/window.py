@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
 from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMenu,QMessageBox,QPushButton,
                                QScrollArea,QSlider,QSpinBox,QSystemTrayIcon,QVBoxLayout,QWidget)
 
-from . import VERSION,effects,govee_lan,passphrase_store,pc_link,settings,startup,updates
+from . import VERSION,effects,govee_lan,passphrase_store,pc_engine,pc_link,settings,startup,updates
 from . import screen_colors as colors
 from .game_telemetry import READINGS,Watch,valid_passphrase
 from .light_sync import Config,Rig
@@ -36,12 +36,12 @@ FIND_HELP=('In the Govee Home phone app, open the light, then its settings, and 
 GAME_HELP=('In Star Citizen, set Game Telemetry to Yes and Local Services Access to Local Only, then copy the Game Telemetry Passphrase and save it '
            'here. It is stored encrypted for your Windows account and goes only to the game on this PC.')
 
-PC_HELP=('This works through ClosedRGB, which needs saved startup lighting and version 1.1.0 or newer. Game colors are the average of what your linked '
+PC_HELP=('Your PC lights are driven by the PC engine (ClosedRGB, free software), which needs saved startup lighting. Game colors are the average of what your linked '
          'lights take from the screen. The shield bar needs the Star Citizen passphrase below and shows on the RAM only. Your ClosedRGB lighting comes back afterwards. The test works whether or not Dreamview is turned on.')
 
 
 class Answers(QObject):
-    found=Signal(list,str);looked=Signal(object,str);fetched=Signal(object,str);share=Signal(float)
+    found=Signal(list,str);engine=Signal(object,str);looked=Signal(object,str);fetched=Signal(object,str);share=Signal(float)
 
 
 class Wheel(QObject):
@@ -90,10 +90,10 @@ class Preview(QWidget):
 
 class Window(QWidget):
     closed=Signal()
-    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates,pc=pc_link.Link):
+    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates,pc=pc_link.Link,engine=pc_engine):
         super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.lights=self.saved['lights'] or [dict(settings.LIGHT)];self.index=0;self.make_sync,self.make_watch,self.find=sync,watch,find
-        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.pc=pc();self.update_ready=None;self.updating=self.closing=self.quitting=self.told=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
-        self.answers=Answers(self);self.answers.found.connect(self.found);self.answers.looked.connect(self.looked);self.answers.fetched.connect(self.fetched)
+        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.engine=engine;self.fetching=False;self.pc=pc();self.update_ready=None;self.updating=self.closing=self.quitting=self.told=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
+        self.answers=Answers(self);self.answers.found.connect(self.found);self.answers.looked.connect(self.looked);self.answers.fetched.connect(self.fetched);self.answers.engine.connect(self.engine_ready)
         self.answers.share.connect(lambda share:self.update_note.setText(f'Downloading, {share:.0%}'));self.wheel=Wheel(self);self.build();self.fill()
         self.timer=QTimer(self);self.timer.setInterval(66);self.timer.timeout.connect(self.tick);self.timer.start()
         # Typing an address or dragging a slider makes many changes; act on the last one.
@@ -170,7 +170,8 @@ class Window(QWidget):
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
         self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
 
-        form=self.card('PC lights');self.pc_colors=QCheckBox('Follow the colors of my game');form.addRow(self.pc_colors)
+        form=self.card('PC lights');self.add_engine=QPushButton();self.open_engine=QPushButton('Open PC lighting settings');form.addRow(self.add_engine);form.addRow(self.open_engine)
+        self.engine_note=self.note();self.engine_note.hide();form.addRow(self.engine_note);self.pc_form=form;self.pc_colors=QCheckBox('Follow the colors of my game');form.addRow(self.pc_colors)
         self.pc_lights=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.pc_lights)
         self.pc_shields=QCheckBox('Show my ship shields on the RAM as a level bar');form.addRow(self.pc_shields)
         self.pc_turned=QCheckBox('Fill the RAM bar from the other end');form.addRow(self.pc_turned)
@@ -204,7 +205,7 @@ class Window(QWidget):
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect,self.warns):box.currentIndexChanged.connect(self.change)
         self.yellow.valueChanged.connect(self.change);self.red.valueChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_test.clicked.connect(self.test_pc);self.bar_test.clicked.connect(self.test_bar);self.seek_update.clicked.connect(self.look_for_update);self.close_to_tray.toggled.connect(lambda _:self.save());self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_test.clicked.connect(self.test_pc);self.bar_test.clicked.connect(self.test_bar);self.add_engine.clicked.connect(self.get_engine);self.open_engine.clicked.connect(self.show_engine);self.seek_update.clicked.connect(self.look_for_update);self.close_to_tray.toggled.connect(lambda _:self.save());self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -374,6 +375,30 @@ class Window(QWidget):
         count=len(rows);self.light_note.setText('Found. Press Test to see it light up.' if count==1 else
             f'Found {count} lights. Choose one under Light and press Test to see which it is, then set its name, screen and layout. Repeat for the others.')
 
+    # The PC engine ------------------------------------------------------------------------------------------------
+    def say_engine(self,words):self.engine_note.setText(words);self.engine_note.show()
+
+    def get_engine(self):
+        if self.fetching:return
+        self.fetching=True;self.add_engine.setEnabled(False);self.say_engine('Downloading...')
+        def work():return self.engine.fetch(self.data,stopped=lambda:self.closing)
+        self.updates.later(work,self.answers.engine.emit)
+
+    def engine_ready(self,path,problem):
+        self.fetching=False;self.add_engine.setEnabled(True)
+        if self.closing:return
+        if not problem:
+            try:self.engine.start(path)
+            except updates.UpdateError as exc:problem=str(exc)
+        self.say_engine(problem or 'A black window says what will be installed. Press a key there, then approve Windows\' question. '
+                        'Afterwards, open the PC lighting settings and save your startup lighting if you have none.')
+
+    def show_engine(self):
+        folder=self.engine.installed()
+        try:
+            if folder is not None:self.engine.start(folder/self.engine.WINDOW)
+        except updates.UpdateError as exc:self.say_engine(str(exc))
+
     # Updates -----------------------------------------------------------------------------------------------------
     def start_with_windows(self,on):
         self.save();problem=''
@@ -486,7 +511,9 @@ class Window(QWidget):
         if self.doorbell is not None and self.doorbell.rang():self.bring_back()
         if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None);self.show_sent(lamps)
         self.pc.step()
-        heard='ClosedRGB is listening.' if self.pc.listening() else 'ClosedRGB is not listening: it is not running, or is older than 1.1.0.'
+        installed=self.engine.installed() is not None;listening=self.pc.listening()
+        self.add_engine.setText('Update the PC engine' if installed else 'Add PC lights');self.pc_form.setRowVisible(self.open_engine,installed)
+        heard='The PC engine is listening.' if listening else ('The PC engine is not listening: press Update the PC engine, or restart the PC.' if installed else 'The PC engine is not installed.')
         self.pc_note.setText((self.pc.problem or heard)+' '+PC_HELP)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         now=self.watch.readings if self.watch is not None else {}
