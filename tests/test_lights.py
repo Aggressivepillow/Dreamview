@@ -81,6 +81,11 @@ class Places(unittest.TestCase):
             for i in range(50):
                 for color in at(effect,i*0.13,3):self.assertTrue(all(-1e-6<=v<=255+1e-6 for v in color))
 
+    def test_dark_parts_of_the_screen_fade_out(self):
+        for tint in ((0,0,0),(12,8,16),(16,10,16)):self.assertEqual(c.shade(*tint),(0,0,0),tint)
+        self.assertLess(max(c.shade(22,16,30)),12);self.assertEqual(c.shade(150,180,230),c.vivid(150,180,230))
+        levels=[c.shade(v,v,v)[0] for v in range(256)];self.assertEqual(levels,sorted(levels));self.assertEqual(levels[-1],255)
+
     def test_every_section_has_pixels(self):
         for n in (1,6,10,75):self.assertTrue(all(c.zones(c.path('around','top left',True),n,80,33)))
 

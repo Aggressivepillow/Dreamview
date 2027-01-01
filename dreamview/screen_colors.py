@@ -12,6 +12,7 @@ CORNERS=('bottom left','top left','top right','bottom right')     # clockwise, s
 CLOCKWISE=('left','top','right','bottom')                          # the side that starts at each of those corners
 DEPTH=0.2          # how far in from the edge to look, as a share of the screen height
 VIVID=1.35         # averages look washed out on a wall
+DARK,LIT=16,56     # an LED shows a faint tint as a clear color: off up to DARK (strongest channel of 255), in full from LIT
 RED=(255,0,0)
 PULSE_HZ=1.5       # flashes a second. The accessibility limit for flashing is 3; keep this well under it.
 DIM=0.15
@@ -86,10 +87,16 @@ def vivid(r,g,b,amount=VIVID):
     return tuple(max(0.0,min(255.0,grey+(v-grey)*amount)) for v in (r,g,b))
 
 
+def shade(r,g,b):
+    """The light's color for an average of the screen. Near black it fades out, and its tint is not strengthened."""
+    top=max(r,g,b);k=max(0.0,min(1.0,(top-DARK)/(LIT-DARK)))
+    return tuple(v*k for v in vivid(r,g,b,1+(VIVID-1)*k))
+
+
 def averages(data,places):
     out=[]
     for spots in places:
-        n=len(spots);out.append(vivid(sum(data[i+2] for i in spots)/n,sum(data[i+1] for i in spots)/n,sum(data[i] for i in spots)/n))
+        n=len(spots);out.append(shade(sum(data[i+2] for i in spots)/n,sum(data[i+1] for i in spots)/n,sum(data[i] for i in spots)/n))
     return out
 
 

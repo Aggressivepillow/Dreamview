@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.6.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.6.1. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -35,6 +35,9 @@ not confirmed on the owner's PC. 0.4.0 no longer judges by the one window at the
 line names the window in the way.
 
 **The owner's wish:** monitors turquoise without a game and matching it with one; the light under the desk always purple, so unlinked.
+
+**Top light purple in dark scenes (reported on 0.6.0):** likely a faint tint, strengthened by the color boost, which an LED shows as purple.
+0.6.1 fades near-black to off. Not confirmed on the light: if it stays purple on a fully black screen, the cause is something else.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
