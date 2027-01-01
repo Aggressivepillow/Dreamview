@@ -1,4 +1,4 @@
-"""Lights that follow the game: the colours at the edges of the screen, and red on a missile warning.
+"""Lights that follow the game: the colours at the edges of the screen, red on a missile warning, and yellow or red when what a light watches runs low.
 
 One background thread for all lights (Rig), which runs only while the switch is on; a Sync is one light and its next step. The red comes from the game's missile warning light in telemetry; the game
 does not tell a lock from a missile in the air. Works without the screen: the red alone never takes a picture.
@@ -7,7 +7,8 @@ import threading
 import time
 from dataclasses import dataclass
 
-from . import effects,govee_lan
+from . import effects,govee_lan,settings
+from .game_telemetry import READINGS
 from . import screen_colors as colors
 
 FPS=20
@@ -42,6 +43,11 @@ class Config:
     color2:tuple=(255,255,255)
     speed:int=30
     rest:tuple|None=None        # the color of a linked light while there is no game; None gives it back to its own
+    warns:str=''                # one of READINGS, or '' for none. Also on an unlinked light.
+    yellow:int=75               # percent: below this the light is yellow,
+    red:int=40                  # and below this red
+    bar:bool=False              # a level bar in bar_color while there is a reading, not only a color when it is low
+    bar_color:tuple=(0,80,255)
 
 
 def windows_screen(at):
@@ -91,9 +97,30 @@ class Sync:
         self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.why='';self.on=False;self.due=[];self.ready=0.0
         self.shown=None;self.sent=None;self.sent_at=0.0;self.warned=self.began=None;self.test_until=0.0
         self.status='Starting.';self.problem='';self.next=self.still_since=0.0;self.failed=self.streaming=self.still=False
+        self.readings={};self.read_at=0.0
         self.out=None;self.source=''          # what the light was last told to show, and where that came from: for the window
 
     def warn(self):self.warned=self.clock()
+
+    def ship(self,readings):
+        """The game's gauges as of now. True when that changes what this light shows."""
+        before=self.gauge(self.clock());self.readings=readings;self.read_at=self.clock();return self.gauge(self.read_at)!=before
+
+    def gauge(self,now):
+        """(percent, 'yellow', 'red' or None) when the reading decides this light's color, else None.
+        News that stopped coming, as when the game closes, counts for nothing."""
+        c=self.config;value=self.readings.get(c.warns)
+        if value is None or now-self.read_at>=HOLD:return None
+        percent=round(value*100);low=colors.warning(percent,c.yellow,c.red)
+        bar=c.bar and c.streams         # a light with one color at a time can't draw a bar
+        return (percent if bar else None,low) if bar or low else None
+
+    def filled_up(self,percent,low):
+        """The warning's sections: all of them, or for a level bar those up to its height."""
+        c=self.config;color=colors.WARNING.get(low,c.bar_color)
+        if percent is None:return [color]*c.segments
+        w,h=self.shape or (160,68)
+        return colors.level(self.route,c.segments,w,h,percent/100,color)
 
     def test(self):self.test_until=self.clock()+TEST
 
@@ -109,23 +136,27 @@ class Sync:
         alarm=c.missile and not c.effect and warned is not None and now-warned<HOLD
         if not alarm:self.began=None
         elif self.began is None:self.began=now
+        gauge=self.gauge(now)
         if self.looked is None or now-self.looked>=LOOK:
             self.looked=now;self.game,self.why=(c.match and not c.effect,'') if not (c.match and c.games_only and not c.effect) else self.filled(c.screen)
         if not self.game:self.drop_screen()
-        resting=not (alarm or testing or self.game or c.effect)
+        resting=not (alarm or testing or gauge or self.game or c.effect)
         if resting:
             self.status=('Waiting for a game that fills the screen. '+self.why).strip() if c.match else 'Waiting for a missile warning.'
             if c.rest is None:
                 if self.on:self.let_go()
                 return IDLE
-        still=resting or c.effect=='static' and not testing        # one still color needs no stream, and stays when Dreamview closes
+        still=resting or c.effect=='static' and not (testing or gauge)        # one still color needs no stream, and stays when Dreamview closes
         streams=c.streams and not still
         try:
             if self.on and (self.streaming,self.still)!=(streams,still):self.change()
             self.still=still
-            self.source='missile' if alarm else 'test' if testing else 'rest' if resting else 'own' if c.effect else 'screen'
+            self.source='missile' if alarm else 'test' if testing else 'gauge' if gauge else 'rest' if resting else 'own' if c.effect else 'screen'
             if alarm:wanted=[colors.alarm(now-self.began,c.steady)]*c.segments;self.shown=wanted;self.status='Missile warning.'
             elif testing:wanted=self.pattern();self.shown=wanted;self.status='Test: left red, right blue.' if len(self.route)==1 else 'Test: left red, top green, right blue, bottom white.'
+            elif gauge:
+                percent,low=gauge;wanted=self.shown=self.filled_up(percent,low)
+                self.status=f'{READINGS[c.warns]} low: {low}.' if percent is None else f'{READINGS[c.warns]} {percent}%.'
             elif resting:wanted=self.shown=[c.rest]*c.segments
             elif c.effect:wanted=self.own(now);self.shown=wanted;self.status='Unlinked: '+effects.EFFECTS[c.effect].lower()+'.'
             else:
@@ -199,8 +230,8 @@ class Sync:
 class Rig:
     """All the lights, on one thread. A light that fails does not stop the others."""
     def __init__(self,configs,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic):
-        self.configs=list(configs);self.clock=clock;self.screens=Screens(screen);self.lamps=[];self.wake=threading.Event();self.ending=False;self.thread=None
-        self.pc=None;self.pc_warning=self.pc_colors=False;self.warned=self.began=self.game_color=None          # the PC's own lights (pc_link.py)
+        self.configs=list(configs);self.clock=clock;self.screens=Screens(screen);self.lamps=[];self.wake=threading.Event();self.readings={};self.read_at=0.0;self.ending=False;self.thread=None
+        self.pc=None;self.pc_warning=self.pc_colors=self.pc_shields=self.pc_turned=False;self.warned=self.began=self.game_color=None          # the PC's own lights (pc_link.py)
         try:
             for c in self.configs:self.lamps.append(Sync(c,light=light,screen=self.screens.open,filled=filled,clock=clock))
         except BaseException:
@@ -219,6 +250,12 @@ class Rig:
         now=self.clock();fresh=self.pc is not None and (self.warned is None or now-self.warned>=HOLD);self.warned=now
         for lamp in self.lamps:fresh|=lamp.warned is None or now-lamp.warned>=HOLD;lamp.warned=now
         if fresh:self.wake.set()         # once per warning: a light that can't be reached keeps its longer wait
+
+    def ship(self,readings):
+        """The game's gauges from the latest frame. Safe from any thread. Kept, with the time, in readings and read_at."""
+        self.readings=readings;self.read_at=self.clock();changed=False
+        for lamp in self.lamps:changed|=lamp.ship(readings)
+        if changed:self.wake.set()
 
     def test(self,address):
         lamp=self.lamp(address)
@@ -249,6 +286,13 @@ class Rig:
         if self.pc is None:return pause
         return min(pause,1/FPS if self.feed(now) else IDLE)          # the PC goes back to its own lighting if not told for a while
 
+    def shields(self,now):
+        """(color, 0 to 1) for the RAM's bar: blue, then yellow and red as a light's bar would be. None when not flying."""
+        value=self.readings.get('shields')
+        if not self.pc_shields or value is None or now-self.read_at>=HOLD or not self.configs:return None
+        usual=settings.LIGHT;low=colors.warning(round(value*100),usual['yellow'],usual['red'])
+        return colors.finished([colors.WARNING.get(low) or effects.rgb(usual['bar_color'])],self.configs[0].brightness)[0],value
+
     def feed(self,now):
         """What the PC's lights should show now: the warning, else the colour of the screen, else nothing. True during a warning."""
         red=self.pc_warning and self.warned is not None and now-self.warned<HOLD and bool(self.configs)
@@ -259,6 +303,7 @@ class Rig:
         seen=[c for x in self.lamps if x.source=='screen' and x.out for c in x.out]
         if seen:self.game_color=tuple(round(sum(c[i] for c in seen)/len(seen)) for i in range(3))
         elif not any(x.source in ('missile','gauge') and x.out for x in self.lamps):self.game_color=None          # a warning on the other lights only is not the end of the game
-        if self.pc_colors and self.game_color is not None:self.pc.show(self.game_color)
-        else:self.pc.clear()
+        color=self.game_color if self.pc_colors else None;bar=self.shields(now)
+        if color is None and bar is None:self.pc.clear()
+        else:self.pc.show(color,False,bar,self.pc_turned)
         return False

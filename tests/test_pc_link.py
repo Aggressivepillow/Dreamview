@@ -13,16 +13,19 @@ class Memory:
     def close(self):self.closed=True
     def read(self):
         """(color, warning) as ClosedRGB would see it, or None."""
+        if not self.flags()&p.HAS_COLOR:return None
         if not struct.unpack_from('<Q',self.data,p.TICK)[0]:return None
         assert self.data[:8]==p.HEADER
-        return tuple(self.data[p.COLOR:p.COLOR+3]),bool(self.data[p.COLOR+3])
+        return tuple(self.data[p.COLOR:p.COLOR+3]),bool(self.flags()&p.WARNING)
+    def flags(self):return self.data[p.COLOR+3] if struct.unpack_from('<Q',self.data,p.TICK)[0] else 0
+    def bar(self):return (tuple(self.data[20:23]),self.data[23]) if self.flags()&p.HAS_BAR else None
 
 
 class Links(unittest.TestCase):
     def setUp(self):self.now=50.0;self.memory=Memory();self.link=p.Link(memory=lambda:self.memory,tick=lambda:int(self.now*1000),clock=lambda:self.now,listening=lambda:True)
 
     def test_layout_show_and_clear(self):
-        self.link.show((1,2,3));self.assertEqual(bytes(self.memory.data),b'DVPC'+struct.pack('<IQ',1,50000)+bytes((1,2,3,0)))
+        self.link.show((1,2,3));self.assertEqual(bytes(self.memory.data),b'DVPC'+struct.pack('<IQ',1,50000)+bytes((1,2,3,p.HAS_COLOR,0,0,0,0)))
         self.link.show((9,0,0),True);self.assertEqual(self.memory.read(),((9,0,0),True));self.link.clear();self.assertIsNone(self.memory.read())
         self.link.close();self.assertTrue(self.memory.closed)
 
@@ -30,6 +33,11 @@ class Links(unittest.TestCase):
         self.link.test(50,True);self.assertEqual(self.memory.read(),((128,0,0),True))
         self.link.show((0,0,255));self.link.clear();self.now+=1;self.link.step();self.assertEqual(self.memory.read(),((128,0,0),True))
         self.now+=p.TEST;self.link.step();self.assertIsNone(self.memory.read());self.link.show((0,0,255));self.assertEqual(self.memory.read(),((0,0,255),False))
+
+    def test_the_bar_alone_and_its_test_draining(self):
+        self.link.show(bar=((0,0,9),0.5),turned=True);self.assertEqual((self.memory.read(),self.memory.bar()),(None,((0,0,9),128)));self.assertTrue(self.memory.flags()&p.TURNED)
+        self.link.test_bar((1,2,3),False);self.assertEqual(self.memory.bar(),((1,2,3),255));self.now+=p.BAR_TEST/2;self.link.step();self.assertEqual(self.memory.bar()[1],128)
+        self.now+=p.BAR_TEST;self.link.step();self.assertIsNone(self.memory.bar())
 
     def test_windows_saying_no_is_said_not_raised(self):
         def refuse():raise OSError('no')
@@ -57,6 +65,14 @@ class Feeding(unittest.TestCase):
     def test_each_switch_works_alone(self):
         rig=self.make(follow=False);self.go(rig,1);self.assertIsNone(self.memory.read());rig.warn();self.go(rig,0.1);self.assertTrue(self.memory.read()[1])
         rig=self.make(warning=False);self.go(rig,2);before=self.memory.read();rig.warn();self.go(rig,0.5);self.assertEqual(self.memory.read(),before)          # the game color stays
+
+    def test_shields_as_a_bar_blue_then_yellow_then_red(self):
+        rig=self.make(filled=False);rig.pc_shields=True
+        for value,color in ((1.0,(0,80,255)),(0.6,(255,170,0)),(0.2,(255,0,0))):
+            rig.ship({'shields':value});self.go(rig,0.3);self.assertEqual((self.memory.read(),self.memory.bar()),(None,(color,round(value*255))))
+        rig.warn();self.go(rig,0.1);self.assertIsNone(self.memory.bar());self.assertTrue(self.memory.read()[1])          # a missile takes everything
+        self.go(rig,HOLD);self.assertIsNone(self.memory.bar())                              # no news from the game: no bar
+        rig.pc_shields=False;rig.ship({'shields':1.0});self.go(rig,0.3);self.assertIsNone(self.memory.bar())
 
     def test_a_warning_without_a_game_and_often_enough(self):
         rig=self.make(filled=False);self.go(rig,1);self.assertIsNone(self.memory.read());self.assertLess(self.pause,p.TEST)

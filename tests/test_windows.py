@@ -108,7 +108,7 @@ class PcLinkTests(unittest.TestCase):
         k.MapViewOfFile.argtypes=[c_void_p,c_uint32,c_uint32,c_uint32,ctypes.c_size_t]
         handle=k.OpenFileMappingW(4,False,ctypes.c_wchar_p(pc_link.NAME));self.assertTrue(handle);self.addCleanup(k.CloseHandle,c_void_p(handle))
         view=k.MapViewOfFile(handle,4,0,0,pc_link.SIZE);self.assertTrue(view);self.addCleanup(k.UnmapViewOfFile,c_void_p(view))
-        got=ctypes.string_at(view,pc_link.SIZE);self.assertEqual((got[:8],got[16:20]),(pc_link.HEADER,bytes((10,20,30,0))))
+        got=ctypes.string_at(view,pc_link.SIZE);self.assertEqual((got[:8],got[16:24]),(pc_link.HEADER,bytes((10,20,30,pc_link.HAS_COLOR,0,0,0,0))))
         written=int.from_bytes(got[8:16],'little');self.assertLess(pc_link.ticks()-written,2000)
         link.clear();self.assertEqual(ctypes.string_at(view,pc_link.SIZE)[8:16],bytes(8))
         self.assertIsInstance(pc_link.listening(),bool)

@@ -41,6 +41,14 @@ class Telemetry(unittest.TestCase):
         self.assertFalse(t.missile(frame(1)))
         for value,want in ((0,False),(1,False),(2,False),(3,True),(4,True),(5,True),(6,True)):self.assertEqual(t.missile(frame(1,value)),want,value)
 
+    def test_readings(self):
+        self.assertEqual(t.readings(frame(1)),{})
+        f=frame(1,1);s=f.vehicle.state;self.assertEqual(t.readings(f),{})
+        s.health=0.5;s.shields.level=0.25;s.flight.instruments.hydrogen_fuel=0.75;f.actor.vitals.health.current=30;f.actor.vitals.health.max=120
+        self.assertEqual(t.readings(f),{'hull':0.5,'shields':0.25,'fuel':0.75,'pilot':0.25})
+        s.flight.instruments.quantum_fuel=0;s.power.shield_generators=False;got=t.readings(f);self.assertEqual(got['quantum'],0);self.assertNotIn('shields',got)
+        s.health=0;self.assertEqual(t.readings(f)['hull'],0)
+
     def watch(self,secret,frames):
         server=grpc.server(futures.ThreadPoolExecutor(2));server.add_generic_rpc_handlers((Game(frames),));port=server.add_insecure_port('127.0.0.1:0');server.start()
         self.addCleanup(server.stop,0);seen=threading.Semaphore(0)
@@ -83,11 +91,12 @@ class FakeSync:
     def stop(self):self.stopped=True
     def ended(self):return False
     def warn(self):self.warnings+=1
+    def ship(self,readings):self.readings=readings
     def test(self,address):self.tests.append(address)
 
 
 class FakeWatch:
-    def __init__(self,secret,lit):self.secret=secret;self.lit=lit;self.status='watching';self.stopped=False
+    def __init__(self,secret,lit,*,ship=None):self.secret=secret;self.lit=lit;self.ship=ship;self.readings={};self.status='watching';self.stopped=False
     def start(self):pass
     def stop(self):self.stopped=True
 
@@ -117,7 +126,22 @@ class Windowed(unittest.TestCase):
     def test_missile_reaches_the_lights(self):
         w=self.w;w.found([('192.168.1.9','H6609','')],'')
         with patch.object(passphrase_store,'load',lambda _:'right'):w.power.click();w.watch.lit();self.assertEqual(w.sync.warnings,1)
-        watch=w.watch;w.missile.click();w.apply();self.assertTrue(watch.stopped);self.assertIsNone(w.watch)
+        watch=w.watch;w.missile.click();w.warns.setCurrentIndex(0);w.pc_shields.click();w.apply();self.assertTrue(watch.stopped);self.assertIsNone(w.watch)
+
+    def test_each_light_warns_about_its_own_thing(self):
+        w=self.w;w.found([('192.168.1.7','H6609','AA:01:02:03'),('192.168.1.8','H61D5','AA:01:02:04')],'');self.assertEqual(w.warns.currentData(),'hull')
+        w.choose(1);w.warns.setCurrentIndex(w.warns.findData('shields'));w.yellow.setValue(60);w.red.setValue(20)
+        with patch.object(passphrase_store,'load',lambda _:'right'):w.power.click();w.apply()
+        one,two=w.sync.configs;self.assertEqual((one.warns,one.yellow,one.red),('hull',75,40));self.assertEqual((two.warns,two.yellow,two.red),('shields',60,20))
+        w.watch.ship({'hull':0.5});self.assertEqual(w.sync.readings,{'hull':0.5});w.watch.readings={'shields':0.5};w.tick();self.assertIn('Shields 50%',w.game_note.text())
+        # Only the warnings want the game: the connection stays with the missile switch off, and ends when no light warns.
+        w.missile.click();w.apply();watch=w.watch;self.assertIsNotNone(watch)
+        for i in (0,1):w.choose(i);w.warns.setCurrentIndex(0)
+        w.pc_shields.click();w.apply();self.assertTrue(watch.stopped);self.assertIsNone(w.watch)
+
+    def test_a_light_unlinked_before_warnings_stays_as_it_was(self):
+        (self.dir/settings.FILE).write_text('{"lights":[{"address":"192.168.1.7"},{"address":"192.168.1.8","linked":false}]}')
+        self.assertEqual([x['warns'] for x in settings.load(self.dir)['lights']],['hull',''])
 
     def test_search_thread(self):
         w=self.open(find=lambda:[('192.168.1.7','H6609','')]);w.seek.click();end=time.monotonic()+5
@@ -194,7 +218,10 @@ class Windowed(unittest.TestCase):
         w.pc_lights.click();w.apply();self.assertEqual(said(),(True,False,True));w.pc_colors.click();w.apply();self.assertEqual(said(),(True,False,False))
         self.assertIs(w.sync,running);w.warned();self.assertEqual(running.warnings,1)
         saved=settings.load(self.dir);self.assertEqual((saved['pc_lights'],saved['pc_colors']),(False,False))
+        self.assertTrue(running.pc_shields);w.pc_shields.click();w.apply();self.assertFalse(running.pc_shields);self.assertFalse(settings.load(self.dir)['pc_shields'])
         done=[]
+        with patch.object(w.pc,'test_bar',lambda *a:done.append(a)):w.bar_test.click()
+        self.assertEqual(done,[((0,64,204),False)]);done.clear()
         with patch.object(w.pc,'test',lambda *a:done.append(a)):w.pc_test.click()
         self.assertEqual(done,[(w.brightness.value(),False)])
         with patch.object(w.pc,'listening',lambda:False):w.tick();self.assertIn('not listening',w.pc_note.text())

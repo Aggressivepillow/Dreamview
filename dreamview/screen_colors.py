@@ -64,6 +64,21 @@ def pattern(route,count,w,h):
     return [SIDE_COLORS['left' if point(*at(route,w,h,(i+0.5)/count))[0]<0.5 else 'right'] for i in range(count)]
 
 
+WARNING={'yellow':(255,170,0),'red':(255,0,0)}
+
+
+def warning(percent,yellow,red):
+    """'yellow', 'red' or None for a reading of so many percent."""
+    return 'red' if percent<red else 'yellow' if percent<yellow else None
+
+
+def level(route,count,w,h,value,color):
+    """A level bar, 0 to 1: a strip fills from its left end, anything with sides from the bottom up. The lowest section stays lit."""
+    spots=[point(*at(route,w,h,(i+0.5)/count)) for i in range(count)]
+    height=[x if len(route)==1 else 1-y for x,y in spots];least=min(height)
+    return [color if v<=max(value,least) else (0,0,0) for v in height]
+
+
 def zones(route,count,w,h):
     """For every segment the byte positions of its pixels."""
     total=sum(_length(s,w,h) for s,_ in route);starts={};at=0
