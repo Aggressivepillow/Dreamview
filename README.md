@@ -16,8 +16,8 @@ Govee or Cloud Imperium Games.
 4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
    Passphrase and press Enter. It is saved encrypted for your Windows account and stays after you close or update the app.
 
-**PC lights:** with OpenRGB open and its SDK Server started, a missile warning also flashes your PC's lights red, then puts them back. Set the
-server's host to `127.0.0.1` so that only this PC can reach it.
+**PC lights:** through [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) 1.1.0 or newer, with saved startup lighting. They follow the colors
+of your game and pulse red on a missile warning, each with its own switch, then return to your ClosedRGB lighting.
 
 **Start with Windows:** on at first, and it opens in the tray, next to the clock. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
 

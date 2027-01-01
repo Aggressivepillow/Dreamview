@@ -188,12 +188,17 @@ class Windowed(unittest.TestCase):
         with patch.object(type(w.tray),'showMessage',lambda *a:said.append(a[1])):w.looked(new,'');w.looked(new,'')
         self.assertEqual(said,['Dreamview 9.0.0 is ready']);w.menu.actions()[-1].trigger();self.assertEqual(gone,[1]);self.assertTrue(w.closing)
 
-    def test_pc_lights_join_the_warning(self):
-        w=self.w;w.found([('192.168.1.9','H6609','')],'');self.assertTrue(w.pc_lights.isChecked());done=[]
-        with patch.object(w.pc,'warn',lambda *a:done.append('warn')),patch.object(w.pc,'cancel',lambda:done.append('off')),patch.object(w.pc,'test',lambda:done.append('test')):
-            w.warned();self.assertEqual(done,[]);w.power.click();done.clear();w.warned();self.assertEqual(done,['warn'])
-            w.pc_lights.click();w.apply();self.assertIn('off',done);done.clear();w.warned();w.pc_test.click();self.assertEqual(done,['test'])
-        self.assertFalse(settings.load(self.dir)['pc_lights']);w.tick();self.assertIn('SDK Server',w.pc_note.text());w.close();self.assertFalse(w.pc.thread.is_alive())
+    def test_pc_lights_have_a_switch_each_and_a_test(self):
+        w=self.w;w.found([('192.168.1.9','H6609','')],'');self.assertTrue(w.pc_lights.isChecked() and w.pc_colors.isChecked());w.power.click()
+        said=lambda:(w.sync.pc is w.pc,w.sync.pc_warning,w.sync.pc_colors);self.assertEqual(said(),(True,True,True));running=w.sync
+        w.pc_lights.click();w.apply();self.assertEqual(said(),(True,False,True));w.pc_colors.click();w.apply();self.assertEqual(said(),(True,False,False))
+        self.assertIs(w.sync,running);w.warned();self.assertEqual(running.warnings,1)
+        saved=settings.load(self.dir);self.assertEqual((saved['pc_lights'],saved['pc_colors']),(False,False))
+        done=[]
+        with patch.object(w.pc,'test',lambda *a:done.append(a)):w.pc_test.click()
+        self.assertEqual(done,[(w.brightness.value(),False)])
+        with patch.object(w.pc,'listening',lambda:False):w.tick();self.assertIn('not listening',w.pc_note.text())
+        with patch.object(w.pc,'listening',lambda:True):w.tick();self.assertIn('ClosedRGB is listening.',w.pc_note.text())
 
     def test_check_for_updates_is_in_sight_without_scrolling(self):
         w=self.w;page=w.seek_update.parentWidget();w.resize(max(720,page.minimumSizeHint().width()+20),500)     # offscreen Windows has a very wide stand-in font; test_windows.py checks real widths

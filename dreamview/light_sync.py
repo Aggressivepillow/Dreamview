@@ -200,6 +200,7 @@ class Rig:
     """All the lights, on one thread. A light that fails does not stop the others."""
     def __init__(self,configs,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic):
         self.configs=list(configs);self.clock=clock;self.screens=Screens(screen);self.lamps=[];self.wake=threading.Event();self.ending=False;self.thread=None
+        self.pc=None;self.pc_warning=self.pc_colors=False;self.warned=self.began=self.game_color=None          # the PC's own lights (pc_link.py)
         try:
             for c in self.configs:self.lamps.append(Sync(c,light=light,screen=self.screens.open,filled=filled,clock=clock))
         except BaseException:
@@ -215,7 +216,7 @@ class Rig:
 
     def warn(self):
         """The missile light is on now. Call again while it stays on. Safe from any thread."""
-        now=self.clock();fresh=False
+        now=self.clock();fresh=self.pc is not None and (self.warned is None or now-self.warned>=HOLD);self.warned=now
         for lamp in self.lamps:fresh|=lamp.warned is None or now-lamp.warned>=HOLD;lamp.warned=now
         if fresh:self.wake.set()         # once per warning: a light that can't be reached keeps its longer wait
 
@@ -235,6 +236,7 @@ class Rig:
                 if not self.ending:self.wake.wait(pause) if pause>1/FPS else time.sleep(pause)
         finally:
             for lamp in self.lamps:lamp.finish();lamp.light.close()
+            if self.pc is not None:self.pc.clear()
 
     def round(self,now,urgent=False):
         """One step for every light that is due, all with the same time so that the red pulses together. Returns how long to wait."""
@@ -243,4 +245,20 @@ class Rig:
             if lamp.failed or not urgent and lamp.next>now+0.5/FPS:continue
             try:lamp.next=lamp.step(now)+self.clock()
             except Exception as exc:lamp.failed=True;lamp.finish();lamp.status='Stopped ('+type(exc).__name__+'). Turn the lights off and on again.'
-        return max(0.001,min((x.next for x in self.lamps if not x.failed),default=now+IDLE)-self.clock())
+        pause=max(0.001,min((x.next for x in self.lamps if not x.failed),default=now+IDLE)-self.clock())
+        if self.pc is None:return pause
+        return min(pause,1/FPS if self.feed(now) else IDLE)          # the PC goes back to its own lighting if not told for a while
+
+    def feed(self,now):
+        """What the PC's lights should show now: the warning, else the colour of the screen, else nothing. True during a warning."""
+        red=self.pc_warning and self.warned is not None and now-self.warned<HOLD and bool(self.configs)
+        if not red:self.began=None
+        elif self.began is None:self.began=now
+        if red:
+            c=self.configs[0];self.pc.show(colors.finished([colors.alarm(now-self.began,c.steady)],c.brightness)[0],True);return True
+        seen=[c for x in self.lamps if x.source=='screen' and x.out for c in x.out]
+        if seen:self.game_color=tuple(round(sum(c[i] for c in seen)/len(seen)) for i in range(3))
+        elif not any(x.source in ('missile','gauge') and x.out for x in self.lamps):self.game_color=None          # a warning on the other lights only is not the end of the game
+        if self.pc_colors and self.game_color is not None:self.pc.show(self.game_color)
+        else:self.pc.clear()
+        return False

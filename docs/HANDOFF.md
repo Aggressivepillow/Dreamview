@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.8.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.10.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -17,7 +17,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/effects.py` | What an unlinked light shows by itself |
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
 | `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light |
-| `dreamview/openrgb.py` | PC lights through OpenRGB's SDK server: flash on a warning, then restore |
+| `dreamview/pc_link.py` | PC lights through ClosedRGB: a shared memory block with the game color or warning red |
 | `dreamview/startup.py` | Starting with Windows, and asking the Dreamview that is already open to show its window |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
 | `installer/` | Inno Setup script (per user, no administrator) and its CI check |
@@ -45,7 +45,8 @@ so it kept its own color. The owner then reported that all seem to work.
 
 **Close to tray (0.8.0):** the X button hides the window by default; Quit on the tray icon ends Dreamview, as do signing out and an update.
 
-**OpenRGB (0.7.0):** checked against a real OpenRGB server with a virtual device in CI (`.github/workflows/openrgb.yml`), not the owner's hardware.
+**PC lights (0.10.0):** OpenRGB was replaced by ClosedRGB (its `include/GameLink.h` has the block's layout; needs ClosedRGB 1.1.0). The game color is the average of
+what linked lights take from the screen, so it needs screen matching on. Two switches. Not tried on the owner's PC.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
