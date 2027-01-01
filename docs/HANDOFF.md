@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.5.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.6.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -17,6 +17,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/effects.py` | What an unlinked light shows by itself |
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
 | `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light |
+| `dreamview/startup.py` | Starting with Windows, and asking the Dreamview that is already open to show its window |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
 | `installer/` | Inno Setup script (per user, no administrator) and its CI check |
 | `.github/workflows/release.yml` | Publishes the installer when a new `VERSION` reaches main |
