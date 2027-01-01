@@ -164,6 +164,18 @@ class Windowed(unittest.TestCase):
             with patch.object(startup,'switch',refuse):w.autostart.click()
             self.assertIn('did not accept',w.start_note.text())
 
+    def test_closing_hides_in_the_tray_until_quit(self):
+        w=self.w;w.show();w.use_tray();APP.processEvents();gone=[];w.closed.connect(lambda:gone.append(1));said=[]
+        with patch.object(type(w.tray),'isVisible',lambda _:True),patch.object(type(w.tray),'showMessage',lambda *a:said.append(a[1])):
+            w.close();self.assertTrue(w.isHidden());self.assertEqual(gone,[]);self.assertTrue(w.timer.isActive())
+            w.bring_back();w.close();self.assertEqual(said,['Dreamview is still running'])
+            next(a for a in w.menu.actions() if a.text()=='Quit').trigger();self.assertEqual(gone,[1]);self.assertFalse(w.timer.isActive())
+
+    def test_closing_can_be_set_to_end_dreamview(self):
+        w=self.w;w.show();w.use_tray();gone=[];w.closed.connect(lambda:gone.append(1));w.close_to_tray.setChecked(False)
+        self.assertFalse(settings.load(w.data)['close_to_tray'])
+        with patch.object(type(w.tray),'isVisible',lambda _:True):w.close();self.assertEqual(gone,[1])
+
     def test_minimizing_goes_to_the_tray_and_back(self):
         w=self.w;w.show();w.use_tray();APP.processEvents();gone=[];w.closed.connect(lambda:gone.append(1))
         with patch.object(type(w.tray),'isVisible',lambda _:True):w.showMinimized();APP.processEvents();APP.processEvents()
