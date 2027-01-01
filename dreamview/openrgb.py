@@ -142,8 +142,10 @@ class Flasher:
                 for d in devices:server.paint(d,bytes((*red,0))*(len(d.colors)//4))
                 time.sleep(1/RATE)
             self.status=f'Last warning flashed {len(devices)} devices and put them back.'
-        except ConnectionRefusedError:self.status=CLOSED;self.until=0.0
-        except (OSError,ValueError,struct.error) as exc:self.status='OpenRGB did not work ('+type(exc).__name__+'). '+CLOSED;self.until=0.0
+        except (OSError,ValueError,struct.error) as exc:
+            # Nothing listening shows as refused or, on Windows, sometimes as timed out.
+            closed=server is None and isinstance(exc,(ConnectionError,TimeoutError))
+            self.status=CLOSED if closed else 'OpenRGB did not work ('+type(exc).__name__+'). '+CLOSED;self.until=0.0
         finally:
             if server is not None:
                 for d in taken:

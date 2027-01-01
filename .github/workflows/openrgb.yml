@@ -17,7 +17,7 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           Invoke-WebRequest https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.msi -OutFile "$env:RUNNER_TEMP\orgb.msi"
-          "SHA256 $((Get-FileHash "$env:RUNNER_TEMP\orgb.msi").Hash)"
+          if ((Get-FileHash "$env:RUNNER_TEMP\orgb.msi").Hash -ne 'A4CE48A5E1532750AD4F5248424D42F7F2C710775CEE88DB070CCDB63C549CAA') { throw 'Not the expected OpenRGB installer.' }
           Start-Process msiexec -ArgumentList '/a',"$env:RUNNER_TEMP\orgb.msi",'/qn',"TARGETDIR=$env:RUNNER_TEMP\orgb" -Wait
           $exe=Get-ChildItem "$env:RUNNER_TEMP\orgb" -Recurse -Filter OpenRGB.exe | Select-Object -First 1
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\conf" | Out-Null

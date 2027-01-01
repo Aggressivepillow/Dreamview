@@ -78,6 +78,9 @@ class OpenRGB(unittest.TestCase):
     def test_says_when_openrgb_is_not_there_or_talks_nonsense(self):
         closed=socket.create_server(('127.0.0.1',0));address=closed.getsockname();closed.close()
         f=o.Flasher(server=lambda:o.Server(address));f.until=f.clock()+1;f.flash();self.assertEqual(f.status,o.CLOSED)
+        for kind in (TimeoutError,ConnectionRefusedError):
+            def absent(k=kind):raise k
+            f=o.Flasher(server=absent);f.until=f.clock()+1;f.flash();self.assertEqual(f.status,o.CLOSED)
         s=self.stand(b'\x01\x02');f=o.Flasher(server=lambda:o.Server(s.address));f.until=f.clock()+1;f.flash();self.assertIn('ValueError',f.status)
 
     def test_only_this_pc(self):self.assertEqual(o.ADDRESS,('127.0.0.1',6742))
