@@ -2,7 +2,7 @@
 
 Read `docs/HANDOFF.md` first and update it in the same pull request. One branch and pull request per change.
 
-- **Network:** only private IPv4 addresses for lights, and `127.0.0.1:2942` for the game. Listen only in `govee_lan.find`, after a click.
+- **Network:** only private IPv4 addresses for lights, `127.0.0.1:2942` for the game and `127.0.0.1:6742` for OpenRGB. Listen only in `govee_lan.find`, after a click.
   The one use of the internet is `updates.py`: GitHub's releases of this repository, installed only after a click and only when the SHA-256 matches.
 - **The game:** read only, through CIG's official telemetry. No game memory, injection, key presses or game actions.
 - **The screen:** only the shrunk picture leaves the graphics card. Never save, send or log it.
