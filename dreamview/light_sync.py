@@ -91,6 +91,7 @@ class Sync:
         self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.why='';self.on=False;self.due=[];self.ready=0.0
         self.shown=None;self.sent=None;self.sent_at=0.0;self.warned=self.began=None;self.test_until=0.0
         self.status='Starting.';self.problem='';self.next=self.still_since=0.0;self.failed=self.streaming=self.still=False
+        self.out=None;self.source=''          # what the light was last told to show, and where that came from: for the window
 
     def warn(self):self.warned=self.clock()
 
@@ -122,6 +123,7 @@ class Sync:
         try:
             if self.on and (self.streaming,self.still)!=(streams,still):self.change()
             self.still=still
+            self.source='missile' if alarm else 'test' if testing else 'rest' if resting else 'own' if c.effect else 'screen'
             if alarm:wanted=[colors.alarm(now-self.began,c.steady)]*c.segments;self.shown=wanted;self.status='Missile warning.'
             elif testing:wanted=self.pattern();self.shown=wanted;self.status='Test: left red, right blue.' if len(self.route)==1 else 'Test: left red, top green, right blue, bottom white.'
             elif resting:wanted=self.shown=[c.rest]*c.segments
@@ -134,7 +136,7 @@ class Sync:
                 wanted=self.shown=colors.glide(self.shown,wanted,GLIDE);self.status='Matching the screen.'
             if not self.on:self.take(now,streams)
             self.show(colors.finished(wanted,c.brightness),now)
-        except OSError as exc:self.status='Could not send to the lights ('+type(exc).__name__+'). Check the address and your network.';return RETRY
+        except OSError as exc:self.out=None;self.status='Could not send to the lights ('+type(exc).__name__+'). Check the address and your network.';return RETRY
         if still:return IDLE
         return max(0.001,1/FPS-(self.clock()-begun))
 
@@ -174,18 +176,18 @@ class Sync:
         if now<self.ready:return
         if not self.streaming:
             one=tuple(round(sum(c[i] for c in wanted)/len(wanted)) for i in range(3))
-            if (one!=self.sent or now-self.sent_at>=2 and not (self.still and now-self.still_since>SETTLE)) and now-self.sent_at>=1/WHOLE_FPS:self.light.send(govee_lan.whole(one));self.sent=one;self.sent_at=now
-        elif wanted!=self.sent or now-self.sent_at>=REPEAT:self.light.send(govee_lan.frame(wanted));self.sent=wanted;self.sent_at=now
+            if (one!=self.sent or now-self.sent_at>=2 and not (self.still and now-self.still_since>SETTLE)) and now-self.sent_at>=1/WHOLE_FPS:self.light.send(govee_lan.whole(one));self.sent=one;self.sent_at=now;self.out=[one]
+        elif wanted!=self.sent or now-self.sent_at>=REPEAT:self.light.send(govee_lan.frame(wanted));self.sent=wanted;self.sent_at=now;self.out=wanted
 
     def change(self):
         """Between streaming and a still color: start afresh, without a moment of other colors."""
-        self.on=False;self.due=[]
+        self.on=False;self.out=None;self.due=[]
         if self.streaming:self.light.send(govee_lan.stream(False))
 
     def let_go(self):
         """Give the light back to its own colours. A still color is left on."""
         if not self.on:return
-        self.on=False;self.shown=None;self.due=[]
+        self.on=False;self.shown=self.out=None;self.due=[]
         if self.streaming:self.light.send(govee_lan.stream(False))
         elif not self.still:self.light.send(govee_lan.whole(RESTING))
 

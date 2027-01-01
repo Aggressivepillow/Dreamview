@@ -51,6 +51,23 @@ class Wheel(QObject):
         return False
 
 
+EDGES={'around':'all four edges','three':'the left, top and right edges','bars':'the left and right edges','top':'the top edge','bottom':'the bottom edge'}
+
+
+class Strip(QWidget):
+    """One box per section, in the colors that were sent."""
+    def __init__(self):super().__init__();self.setFixedHeight(18);self.colors=()
+    def show_colors(self,colors_):
+        colors_=tuple(tuple(c) for c in colors_ or ())
+        if colors_!=self.colors:self.colors=colors_;self.setToolTip(' '.join('#%02x%02x%02x'%c for c in colors_));self.update()
+    def paintEvent(self,_):
+        p=QPainter(self);p.setPen(QPen(QColor('#514f5c'),1))
+        if not self.colors:p.setBrush(QColor('#18181b'));p.drawRect(QRectF(0.5,0.5,self.width()-1,self.height()-1))
+        wide=(self.width()-1)/max(1,len(self.colors))
+        for i,c in enumerate(self.colors):p.setBrush(QColor(*c));p.drawRect(QRectF(0.5+i*wide,0.5,wide,self.height()-1))
+        p.end()
+
+
 class Preview(QWidget):
     """The screen with a coloured dot per spot around it, as the lights are told to look."""
     DOTS=96
@@ -101,6 +118,11 @@ class Window(QWidget):
         self.offer=QPushButton();self.offer.setObjectName('main');self.offer.hide();self.column.addWidget(self.offer)
         self.update_note=self.note();self.update_note.hide();self.column.addWidget(self.update_note)          # shown once it has looked
         self.status=self.note();self.column.addWidget(self.status);self.preview=Preview();self.column.addWidget(self.preview)
+
+        form=self.card('What each light is being sent');self.sends=[]
+        for _ in range(settings.MANY):
+            words=self.note();strip=Strip();form.addRow(words);form.addRow(strip);self.sends.append((words,strip))
+        self.send_form=form;form.addRow(self.note('Lights never answer back, so this is what Dreamview sends, not proof of what a light shows.'))
 
         form=self.card('Your lights');self.seek=QPushButton('Find my lights');form.addRow(self.seek)
         self.which=QComboBox();form.addRow('Light',self.which)
@@ -399,6 +421,33 @@ class Window(QWidget):
         if self.isMinimized():self.hide()
 
     # What it says ------------------------------------------------------------------------------------------------
+    def sending(self,i,lamps):
+        """(words, colors) for one light: what goes to it now and where that comes from."""
+        x=self.lights[i];name=self.title(i)
+        if not self.power.isChecked():return name+': nothing, Dreamview is off.',None
+        if not x['address']:return name+': nothing, it has no IP address.',None
+        first=next(j for j,y in enumerate(self.lights) if y['address']==x['address'])
+        if first!=i:return f'{name}: nothing of its own. It has the same IP address as {self.title(first)}, so only that one is used. Press Find my lights.',None
+        lamp=next((q for q in lamps if q.config.address==x['address']),None)
+        if lamp is None or lamp.out is None:return name+': nothing right now. '+(lamp.status if lamp else ''),None
+        out=list(lamp.out);layout=lamp.config.layout
+        if lamp.source=='screen':
+            j=self.screen.findData(x['screen']);screen=self.screen.itemText(j if j>=0 else 0)
+            came=f'from {EDGES[layout]} of {screen}'
+        else:came={'rest':'the color for when no game is running','own':'its own color, not the screen','test':'the test colors','missile':'the missile warning'}[lamp.source]
+        if len(out)==1:order='one color for the whole light'
+        elif layout in colors.STRIPS:
+            order='left to right as it should look'
+            if lamp.config.clockwise!=(layout=='top'):out.reverse()          # its first section is at the right
+        else:order="in the light's own order"
+        return f'{name} at {x["address"]}: {came}; {order}.',out
+
+    def show_sent(self,lamps):
+        for i,(words,strip) in enumerate(self.sends):
+            used=i<len(self.lights);self.send_form.setRowVisible(words,used);self.send_form.setRowVisible(strip,used)
+            if used:
+                text,out=self.sending(i,lamps);words.setText(text);strip.show_colors(out)
+
     def tick(self):
         on=self.power.isChecked();self.power.setText('Turn off' if on else 'Turn on');lamps=self.sync.lamps if self.sync is not None else []
         names={x['address']:self.title(i) for i,x in reversed(list(enumerate(self.lights)))}
@@ -406,7 +455,7 @@ class Window(QWidget):
         self.status.setText('Off.' if not on else '\n'.join(said) or 'Find your light first, or type its address.')
         lamp=next((x for x in lamps if x.config.address==self.lights[self.index]['address']),None)
         if self.doorbell is not None and self.doorbell.rang():self.bring_back()
-        if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None)
+        if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None);self.show_sent(lamps)
         self.pc_note.setText(self.pc.status or PC_HELP)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')

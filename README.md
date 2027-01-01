@@ -24,7 +24,10 @@ server's host to `127.0.0.1` so that only this PC can reach it.
 **Tray:** minimizing Dreamview hides it in the tray, where it keeps running. Click its icon to open it, right-click for lights on or off and Quit.
 Closing the window ends Dreamview.
 
-**Updates:** when a new version is out, a purple button appears at the top of Dreamview. Press it once; your choices and passphrase stay.
+**A light shows the wrong color:** *What each light is being sent* shows the colors going to every light and which screen edge they come from. If those look right
+and the light does not, the cause is the light or the network, not the screen.
+
+**Updates:** when a new version is out, a purple button appears at the top of Dreamview. **Check for updates**, next to Turn on, looks right away. Press it once; your choices and passphrase stay.
 
 ## How it works
 

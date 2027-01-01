@@ -73,7 +73,7 @@ class Saved(unittest.TestCase):
 
 
 class FakeLamp:
-    def __init__(self,config):self.config=config;self.status='ok';self.on=False;self.shown=None;self.route=()
+    def __init__(self,config):self.config=config;self.status='ok';self.on=False;self.shown=None;self.route=();self.out=None;self.source=''
 
 
 class FakeSync:
@@ -187,6 +187,16 @@ class Windowed(unittest.TestCase):
         w=self.w;w.resize(720,500);w.show();APP.processEvents();self.assertTrue(w.update_note.isHidden())
         at=w.seek_update.mapTo(w,w.seek_update.rect().bottomRight());self.assertTrue(w.rect().contains(at));self.assertFalse(w.seek_update.visibleRegion().isEmpty())
         w.looked(None,'');self.assertTrue(w.update_note.isVisible());self.assertFalse(w.update_note.visibleRegion().isEmpty())
+
+    def test_shows_what_each_light_is_sent_and_where_from(self):
+        w=self.w;w.show();w.lights=[dict(settings.LIGHT,name='Top',address='192.168.1.20',layout='top',clockwise=False),dict(settings.LIGHT,name='Bottom',address='192.168.1.20')]
+        w.show_light();w.power.setChecked(True);w.apply();lamp=w.sync.lamps[0];lamp.out=[(255,0,0),(0,0,255)];lamp.source='screen';w.tick()
+        (words,strip),(other,empty)=w.sends[:2]
+        self.assertIn('from the top edge of',words.text());self.assertIn('left to right',words.text());self.assertEqual(strip.colors,((0,0,255),(255,0,0)))
+        self.assertIn('same IP address as Top',other.text());self.assertEqual(empty.colors,())
+        lamp.source='rest';w.tick();self.assertIn('no game is running',words.text())
+        w.power.setChecked(False);w.tick();self.assertIn('Dreamview is off',words.text());self.assertEqual(strip.colors,())
+        self.assertTrue(w.sends[2][0].isHidden())
 
     def test_adding_by_address(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()

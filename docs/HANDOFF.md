@@ -40,11 +40,12 @@ line names the window in the way.
 **Top light purple in dark scenes (reported on 0.6.0):** likely a faint tint, strengthened by the color boost, which an LED shows as purple.
 0.6.1 fades near-black to off. Not confirmed on the light: if it stays purple on a fully black screen, the cause is something else.
 
+**Top strip still purple (reported on the latest release, after 0.6.1):** cause unknown. 0.7.1 shows in the window what each light is sent and from which screen edge, to tell
+Dreamview's colors apart from what the light or network does with them. It also moves **Check for updates** to the top, where it can be found.
+
 **OpenRGB (0.7.0):** checked against a real OpenRGB server with a virtual device in CI (`.github/workflows/openrgb.yml`), not the owner's hardware.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
 
-**Next step:** the owner tests each of the three lights, and says how the first real update, 0.3.0 to 0.4.0, went. 0.4.0 lets any light be unlinked, asked for the
-one under the desk.
-The installer is not code signed.
+**Next step:** the owner compares the top light with its row under *What each light is being sent*. The installer is not code signed.
