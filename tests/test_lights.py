@@ -1,11 +1,12 @@
 """The messages, the colours and the light thread's steps. No light, no network."""
 import base64
 import json
+import time
 import unittest
 
 from dreamview import govee_lan as g
 from dreamview import screen_colors as c
-from dreamview.light_sync import HOLD,IDLE,Config,Sync
+from dreamview.light_sync import HOLD,IDLE,Config,Rig,Sync
 
 
 def body(message):
@@ -30,8 +31,8 @@ class Messages(unittest.TestCase):
 
     def test_answers_are_checked(self):
         said=lambda **d:json.dumps({'msg':{'cmd':'scan','data':d}}).encode()
-        self.assertEqual(g.answered(said(ip='8.8.8.8',sku='H6609'),'192.168.1.9'),('192.168.1.9','H6609'))
-        self.assertEqual(g.answered(said(sku='<b>'),'192.168.1.9'),('192.168.1.9',''));self.assertIsNone(g.answered(said(sku='H6609'),'8.8.8.8'))
+        self.assertEqual(g.answered(said(ip='8.8.8.8',sku='H6609',device='1F:80:C5:32'),'192.168.1.9'),('192.168.1.9','H6609','1F:80:C5:32'))
+        self.assertEqual(g.answered(said(sku='<b>',device='<b>'),'192.168.1.9'),('192.168.1.9','',''));self.assertIsNone(g.answered(said(sku='H6609'),'8.8.8.8'))
         for bad in (b'\xff',b'[]',b'{"msg":1}',b'{"msg":{"cmd":"scan","data":1}}',b'['*5000):self.assertIsNone(g.answered(bad,'192.168.1.9'))
 
 
@@ -55,12 +56,21 @@ class Places(unittest.TestCase):
         w,h=80,34;data=bytearray(w*h*4)
         for y in range(h):
             for x in range(w-7,w):data[(y*w+x)*4:(y*w+x)*4+4]=b'\0\0\xff\0'
-        for layout in c.LAYOUTS:
+        for layout in set(c.LAYOUTS)-set(c.STRIPS):
             for corner in c.CORNERS:
                 for way in (True,False):
                     route=c.path(layout,corner,way);got=c.averages(data,c.zones(route,20,w,h));named=c.sides(route,20,w,h)
                     red=[s for s,v in zip(named,got) if v[0]>200];self.assertTrue(red);self.assertEqual(set(red),{'right'})
                     self.assertTrue(all(v[1]==v[2]==0 for v in got))
+
+    def test_a_strip_follows_its_edge_in_its_direction(self):
+        w,h=80,34;data=bytearray(w*h*4)
+        for x in range(40):data[((h-1)*w+x)*4:((h-1)*w+x)*4+4]=b'\0\0\xff\0'          # red at the left of the bottom row
+        right_to_left=[v[0]>0 for v in c.averages(data,c.zones(c.path('bottom','top left',True),4,w,h))];self.assertEqual(right_to_left,[False,False,True,True])
+        self.assertEqual([v[0]>0 for v in c.averages(data,c.zones(c.path('bottom','top left',False),4,w,h))],[True,True,False,False])
+        self.assertFalse(any(v[0] for v in c.averages(data,c.zones(c.path('top','top left',True),4,w,h))))
+        red,blue=c.SIDE_COLORS['left'],c.SIDE_COLORS['right'];self.assertEqual(c.pattern(c.path('top','top left',True),4,w,h),[red,red,blue,blue])
+        self.assertEqual(c.pattern(c.path('bottom','top left',True),4,w,h),[blue,blue,red,red])
 
     def test_every_section_has_pixels(self):
         for n in (1,6,10,75):self.assertTrue(all(c.zones(c.path('around','top left',True),n,80,33)))
@@ -129,9 +139,42 @@ class Steps(unittest.TestCase):
         s=self.make();s.light.fail=True;s.step(self.now);self.assertIn('Could not send',s.status);s.light.fail=False;self.now+=3;self.go(s,1);self.assertEqual(s.status,'Matching the screen.')
 
     def test_thread_ends_and_frees_the_light(self):
-        s=Sync(Config('192.168.1.9',segments=4),light=FakeLight,screen=lambda _:FakeScreen(),filled=lambda _:True);s.start()
-        import time
-        time.sleep(0.5);s.stop();self.assertTrue(s.ended());self.assertEqual(s.light.sent[-1],g.stream(False))
+        r=Rig([Config('192.168.1.8',segments=4),Config('192.168.1.9',segments=4)],light=FakeLight,screen=lambda _:FakeScreen(),filled=lambda _:True);r.start()
+        time.sleep(0.5);r.stop();self.assertTrue(r.ended())
+        for lamp in r.lamps:self.assertIn(g.stream(True),lamp.light.sent);self.assertEqual(lamp.light.sent[-1],g.stream(False))
+
+
+class Together(unittest.TestCase):
+    def make(self,*places,filled=lambda at:True):
+        self.now=100.0;self.made=[]
+        def screen(at):
+            s=FakeScreen();s.at=at;s.taken=0;whole=s.picture
+            def picture():s.taken+=1;return whole()
+            s.picture=picture;self.assertFalse([x for x in self.made if x.at==at and not x.closed],'opened twice');self.made.append(s);return s
+        return Rig([Config(f'192.168.1.{i+1}',segments=4,screen=at) for i,at in enumerate(places)],light=FakeLight,screen=screen,filled=filled,clock=lambda:self.now)
+
+    def go(self,rig,seconds):
+        for _ in range(round(seconds*20)):rig.round(self.now,rig.wake.is_set());rig.wake.clear();self.now+=0.05
+
+    def test_lights_on_one_screen_share_its_picture(self):
+        r=self.make((0,0),(0,-1080),(0,0));self.go(r,2);self.assertEqual([s.at for s in self.made],[(0,0),(0,-1080)]);self.assertEqual({s.taken for s in self.made},{40})
+        for lamp in r.lamps:self.assertEqual(lamp.status,'Matching the screen.');self.assertGreater(body(lamp.light.sent[-1])[6],150)
+
+    def test_a_lost_screen_comes_back_for_all(self):
+        r=self.make((0,0),(0,0));self.go(r,1);self.made[0].broken=True;self.go(r,1.5);self.assertTrue(self.made[0].closed);self.assertEqual(len(self.made),2)
+        self.assertEqual({x.status for x in r.lamps},{'Matching the screen.'})
+
+    def test_only_the_screen_with_the_game(self):
+        r=self.make((0,0),(0,-1080),filled=lambda at:at==(0,0));self.go(r,1);self.assertEqual([x.on for x in r.lamps],[True,False])
+        r.warn();self.go(r,0.4);self.assertTrue(all(x.on for x in r.lamps));self.assertEqual(r.lamps[0].began,r.lamps[1].began)
+
+    def test_one_failing_light_leaves_the_rest(self):
+        r=self.make((0,0),(0,0),(0,0));self.go(r,1);r.lamps[0].light.fail=True
+        def broken(*_):raise RuntimeError
+        r.lamps[1].show=broken;self.go(r,1);self.assertIn('Could not send',r.lamps[0].status);self.assertIn('Stopped',r.lamps[1].status);self.assertEqual(r.lamps[2].status,'Matching the screen.')
+
+    def test_the_test_is_for_one_light(self):
+        r=self.make((0,0),(0,0),filled=lambda at:False);r.test('192.168.1.2');self.go(r,1);self.assertEqual([x.on for x in r.lamps],[False,True])
 
 
 if __name__=='__main__':unittest.main()

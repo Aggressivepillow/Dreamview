@@ -7,6 +7,8 @@ from dreamview.window import main
 if __name__=='__main__':
     smoke=os.environ.get('DREAMVIEW_SMOKE')=='1'
     if smoke:
+        import ssl  # noqa: F401
+
         import grpc  # noqa: F401
 
         from dreamview.game_telemetry import messages

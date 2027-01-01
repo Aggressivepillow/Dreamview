@@ -38,6 +38,17 @@ class WindowsTests(unittest.TestCase):
             print('Processor time for 2 s of capture:',round(time.process_time()-started,3),'s')
         finally:screen.close()
 
+    def test_two_lights_share_one_live_screen(self):
+        from dreamview.light_sync import Screens
+        found=[(d.at.left,d.at.top) for _,_,d in s.outputs() if d.attached]
+        if not found:print('\nNo screen on this machine: sharing not checked.');return
+        pool=Screens(lambda at:s.Screen(*at))
+        try:one=pool.open(found[0])
+        except s.CaptureError as exc:print('\nLive capture not possible here, sharing not checked:',exc);return
+        two=pool.open(found[0]);self.addCleanup(two.close);self.addCleanup(one.close);end=time.monotonic()+3;got=None
+        while got is None and time.monotonic()<end:pool.round+=1;got=one.picture();self.assertIs(two.picture(),got);time.sleep(0.05)
+        print('\nTwo lights shared one live screen, picture:',got is not None)
+
     def test_a_missing_screen_is_said(self):self.assertRaises(s.CaptureError,s.Screen,-99999,-99999)
 
     def test_passphrase_is_encrypted(self):

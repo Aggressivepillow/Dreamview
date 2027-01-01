@@ -1,13 +1,14 @@
-# One Windows job: the tests, the packaged app, and a download kept for 14 days. A change to documents alone does not start it.
+# One Windows job: the tests, the packaged app, its installer, and a download kept for 14 days. A change to documents alone does not start it.
 name: Build
 on:
   pull_request:
     paths-ignore: ['docs/**','*.md']
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows:
@@ -21,14 +22,17 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Package
         run: |
-          pyinstaller --noconfirm --windowed --name Dreamview launch.py
+          pyinstaller --noconfirm --windowed --name Dreamview --icon dreamview/icon.ico --add-data "dreamview/icon.ico;dreamview" launch.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item README.md,LICENSE dist/Dreamview; Copy-Item third_party dist/Dreamview/third_party -Recurse
-      - name: Open and close the packaged app
+      - name: Installer
         run: |
-          $env:DREAMVIEW_SMOKE='1'; $env:DREAMVIEW_DATA="$env:RUNNER_TEMP/dv"
-          $p=Start-Process dist/Dreamview/Dreamview.exe -PassThru
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'It did not close.' }
-          if ($p.ExitCode -ne 0) { throw "Exit code $($p.ExitCode)" }
+          $find={ Get-Item "C:\Program Files*\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }
+          $iscc=& $find
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc=& $find }
+          $version=python -c "import dreamview;print(dreamview.VERSION)"
+          & $iscc /Qp "/DAppVersion=$version" installer\dreamview.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./installer/check.ps1 -Setup (Resolve-Path dist/Dreamview-Setup.exe) -Version $version
       - uses: actions/upload-artifact@v7
-        with: {name: Dreamview, path: dist/Dreamview, retention-days: 14}
+        with: {name: Dreamview-Setup, path: dist/Dreamview-Setup.exe, retention-days: 14, if-no-files-found: error}

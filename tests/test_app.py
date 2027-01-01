@@ -13,7 +13,7 @@ import grpc
 from PySide6.QtWidgets import QApplication
 
 from dreamview import game_telemetry as t
-from dreamview import passphrase_store,settings
+from dreamview import passphrase_store,settings,updates
 from dreamview.window import Window
 
 APP=QApplication.instance() or QApplication([])
@@ -61,23 +61,33 @@ class Telemetry(unittest.TestCase):
 class Saved(unittest.TestCase):
     def test_round_trip_and_damage(self):
         with tempfile.TemporaryDirectory() as d:
-            settings.save(d,dict(settings.DEFAULTS,address='192.168.1.9',segments=20));self.assertEqual(settings.load(d)['segments'],20)
-            for raw in ('{','[]','{"segments":true,"address":"8.8.8.8","layout":"x","brightness":900}','['*9000):
+            settings.save(d,dict(settings.DEFAULTS,lights=[dict(settings.LIGHT,address='192.168.1.9',segments=20)]));self.assertEqual(settings.load(d)['lights'][0]['segments'],20)
+            for raw in ('{','[]','{"lights":[1,{"address":"8.8.8.8"},{}]}','{"lights":5}','{"segments":true,"address":"8.8.8.8","layout":"x","brightness":900}','['*9000):
                 (Path(d)/settings.FILE).write_text(raw);self.assertEqual(settings.load(d),settings.DEFAULTS)
+
+
+    def test_the_one_light_of_the_first_version_is_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/settings.FILE).write_text('{"on":true,"address":"192.168.1.9","model":"H6609","segments":12,"corner":"top left","brightness":40}');got=settings.load(d)
+            self.assertEqual((got['on'],got['brightness']),(True,40));self.assertEqual(got['lights'],[dict(settings.LIGHT,address='192.168.1.9',model='H6609',segments=12,corner='top left')])
+
+
+class FakeLamp:
+    def __init__(self,config):self.config=config;self.status='ok';self.on=False;self.shown=None;self.route=()
 
 
 class FakeSync:
     made=[]
-    def __init__(self,config):self.config=config;self.status='ok';self.on=False;self.shown=None;self.route=();self.warnings=self.tests=0;self.stopped=False;self.made.append(self)
+    def __init__(self,configs):self.configs=configs;self.lamps=[FakeLamp(c) for c in configs];self.warnings=0;self.tests=[];self.stopped=False;self.made.append(self)
     def start(self):pass
     def stop(self):self.stopped=True
     def ended(self):return False
     def warn(self):self.warnings+=1
-    def test(self):self.tests+=1
+    def test(self,address):self.tests.append(address)
 
 
 class FakeWatch:
-    def __init__(self,secret,lit):self.lit=lit;self.status='watching';self.stopped=False
+    def __init__(self,secret,lit):self.secret=secret;self.lit=lit;self.status='watching';self.stopped=False
     def start(self):pass
     def stop(self):self.stopped=True
 
@@ -90,29 +100,76 @@ class Windowed(unittest.TestCase):
 
     def test_needs_a_light_then_runs_and_is_remembered(self):
         w=self.w;w.power.click();self.assertIn('Find your light',w.status.text());self.assertEqual(FakeSync.made,[])
-        w.found([('192.168.1.9','H6609')],'');self.assertEqual((w.saved['address'],w.segments.value()),('192.168.1.9',10));self.assertEqual(len(FakeSync.made),1)
-        w.brightness.setValue(40);w.apply();self.assertTrue(FakeSync.made[0].stopped);self.assertEqual(FakeSync.made[1].config.brightness,40)
-        w.close();self.assertTrue(FakeSync.made[1].stopped);again=self.open();self.assertEqual(FakeSync.made[-1].config.address,'192.168.1.9');self.assertTrue(again.power.isChecked())
+        w.found([('192.168.1.9','H6609','')],'');self.assertEqual((w.saved['lights'][0]['address'],w.segments.value()),('192.168.1.9',10));self.assertEqual(len(FakeSync.made),1)
+        w.brightness.setValue(40);w.apply();self.assertTrue(FakeSync.made[0].stopped);self.assertEqual(FakeSync.made[1].configs[0].brightness,40)
+        w.close();self.assertTrue(FakeSync.made[1].stopped);again=self.open();self.assertEqual(FakeSync.made[-1].configs[0].address,'192.168.1.9');self.assertTrue(again.power.isChecked())
         again.power.click();self.assertIsNone(again.sync);self.assertFalse(settings.load(self.dir)['on'])
 
     def test_bars_and_test_button(self):
-        w=self.w;w.found([('192.168.1.9','H6056')],'');self.assertEqual(w.saved['layout'],'bars');self.assertEqual(w.segments.value(),6);w.test.click();self.assertEqual(FakeSync.made[-1].tests,1)
+        w=self.w;w.found([('192.168.1.9','H6056','')],'');self.assertEqual(w.saved['lights'][0]['layout'],'bars');self.assertEqual(w.segments.value(),6);w.test.click();self.assertEqual(FakeSync.made[-1].tests,['192.168.1.9'])
 
     def test_nothing_found_and_port_taken(self):
         self.w.found([],'');self.assertIn('No light answered',self.w.light_note.text());self.w.found([],'OSError');self.assertIn('Could not search',self.w.light_note.text())
 
     def test_public_address_is_never_used(self):
-        self.w.address.setText('8.8.8.8');self.w.power.click();self.assertEqual(self.w.saved['address'],'');self.assertEqual(FakeSync.made,[])
+        self.w.address.setText('8.8.8.8');self.w.power.click();self.assertEqual(self.w.saved['lights'],[]);self.assertEqual(FakeSync.made,[])
 
     def test_missile_reaches_the_lights(self):
-        w=self.w;w.found([('192.168.1.9','H6609')],'')
+        w=self.w;w.found([('192.168.1.9','H6609','')],'')
         with patch.object(passphrase_store,'load',lambda _:'right'):w.power.click();w.watch.lit();self.assertEqual(w.sync.warnings,1)
         watch=w.watch;w.missile.click();w.apply();self.assertTrue(watch.stopped);self.assertIsNone(w.watch)
 
     def test_search_thread(self):
-        w=self.open(find=lambda:[('192.168.1.7','H6609')]);w.seek.click();end=time.monotonic()+5
+        w=self.open(find=lambda:[('192.168.1.7','H6609','')]);w.seek.click();end=time.monotonic()+5
         while w.searching and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
-        self.assertEqual(w.saved['address'],'192.168.1.7')
+        self.assertEqual(w.saved['lights'][0]['address'],'192.168.1.7')
+
+    def test_three_lights_keep_their_own_choices(self):
+        w=self.w;rows=[('192.168.1.7','H6609','AA:01:02:03'),('192.168.1.8','H6609','AA:01:02:04'),('192.168.1.9','H6168','AA:01:02:05')];w.found(rows,'')
+        self.assertEqual(w.which.count(),3);w.choose(2);w.name.setText('Under desk');w.change();w.layout_.setCurrentIndex(w.layout_.findData('bottom'))
+        w.direction.setCurrentIndex(w.direction.findText('Left to right'));w.choose(0);self.assertEqual(w.layout_.currentData(),'around');self.assertEqual(w.direction.currentText(),'Clockwise')
+        w.power.click();got=FakeSync.made[-1].configs;self.assertEqual([(c.segments,c.layout,c.clockwise) for c in got],[(10,'around',True),(10,'around',True),(20,'bottom',False)])
+        self.assertIn('Under desk: ok',w.status.text());w.choose(1);w.test.click();self.assertEqual(FakeSync.made[-1].tests,['192.168.1.8'])
+        # The router swapped two addresses: each light keeps its name and layout.
+        w.found([('192.168.1.9','H6609','AA:01:02:03'),('192.168.1.7','H6168','AA:01:02:05')],'');self.assertEqual([x['address'] for x in w.lights],['192.168.1.9','192.168.1.8','192.168.1.7'])
+        self.assertEqual(w.lights[2]['name'],'Under desk');w.close();again=self.open();self.assertEqual(again.lights,w.lights)
+        again.choose(2);again.remove.click();self.assertEqual([x['address'] for x in again.saved['lights']],['192.168.1.9','192.168.1.8'])
+
+    def test_adding_by_address(self):
+        w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()
+        self.assertEqual(len(FakeSync.made[-1].configs),1);w.address.setText('192.168.1.8');w.apply();self.assertEqual(len(FakeSync.made[-1].configs),2)
+        w.add.click();w.found([('192.168.1.7','H6609','')],'');self.assertEqual(len(w.lights),2)
+
+    def test_the_passphrase_is_kept_encrypted_until_forgotten(self):
+        # Windows' own encryption where there is one, a stand-in elsewhere.
+        if os.name!='nt':
+            flip=lambda b:bytes(v^0x5a for v in b)
+            for name in ('protect','unprotect'):p=patch.object(passphrase_store,name,flip);p.start();self.addCleanup(p.stop)
+        path=passphrase_store.store_path(self.dir)
+        for way,secret in ((lambda w:w.secret.returnPressed.emit() or w.secret.editingFinished.emit(),'by-enter'),(lambda w:w.keep.click(),'by-button'),(lambda w:None,'by-closing')):
+            w=self.open();w.secret.setText(secret);way(w);w.close();self.assertNotIn(secret.encode(),path.read_bytes())
+            again=self.open();self.assertEqual(passphrase_store.load(self.dir),secret);self.assertIn('Passphrase saved',again.game_note.text());again.close()
+        # A settings file from 0.1.0 is taken over, and the passphrase next to it still works.
+        (self.dir/settings.FILE).write_text('{"on":true,"address":"192.168.1.9"}');w=self.open();self.assertIsNotNone(w.watch);self.assertEqual(w.watch.secret,'by-closing')
+        w.keep.click();self.assertEqual(passphrase_store.load(self.dir),'by-closing')
+        for file in self.dir.iterdir():self.assertNotIn(b'by-closing',file.read_bytes())
+        w.forget.click();self.assertFalse(path.exists())
+
+    def test_update_in_one_click(self):
+        w=self.w;self.assertTrue(w.offer.isHidden());w.looked(None,'');self.assertIn('is the newest',w.update_note.text());self.assertTrue(w.offer.isHidden())
+        new=updates.Update('9.0.0','u','0'*64,1);ran=[]
+        def wait():
+            end=time.monotonic()+5
+            while w.updating and not w.closing and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
+        with patch.object(updates,'look',lambda:new):
+            w.look_for_update();end=time.monotonic()+5
+            while w.update_ready is None and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
+        self.assertFalse(w.offer.isHidden());self.assertEqual(w.offer.text(),'Update to 9.0.0')
+        def broken(*a,**k):raise updates.UpdateError('The download stopped. Try again.')
+        with patch.object(updates,'download',broken),patch.object(updates,'install',ran.append):
+            w.offer.click();wait();self.assertEqual(ran,[]);self.assertIn('download stopped',w.update_note.text());self.assertTrue(w.offer.isEnabled())
+        with patch.object(updates,'download',lambda *a,**k:'setup'),patch.object(updates,'install',ran.append):w.offer.click();wait()
+        self.assertEqual(ran,['setup']);self.assertTrue(w.closing)
 
     def test_a_bad_passphrase_is_not_kept(self):
         self.w.secret.setText('é');self.w.keep.click();self.assertIn('not a passphrase',self.w.game_note.text());self.assertEqual(self.w.secret.text(),'')

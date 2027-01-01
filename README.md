@@ -1,18 +1,22 @@
 # Dreamview
 
 A small Windows app that makes Govee lights follow the game on screen, and pulses them red on a missile warning in Star Citizen.
-It talks to the light over your own network. It needs no Govee PC software, account or cloud. Personal project, not made or endorsed by
+It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.1.0, first version.** Tested with stand-ins only. Not yet tried with a real light or in a game.
+> **Status: 0.3.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
 1. In the Govee Home phone app, open the light's settings and switch on **LAN Control**. The light and the PC must be on the same network.
-2. Start `Dreamview.exe` and press **Find my lights**. If Windows asks about the firewall, allow private networks.
-3. Press **Test for 8 seconds**: left red, top green, right blue, bottom white. If a side is wrong, change the corner or direction.
+2. Download and open [Dreamview-Setup.exe](https://github.com/Aggressivepillow/Dreamview/releases/latest/download/Dreamview-Setup.exe). It is not
+   signed, so Windows may warn: choose More info, then Run anyway. Start Dreamview and press **Find my lights**. If Windows asks about the firewall, allow private networks.
+3. Choose a light under **Light** and press **Test this light for 8 seconds**: left red, top green, right blue, bottom white (a strip: left half red,
+   right half blue). If a side is wrong, change the corner or direction. Give it a name and its screen, then do the next light.
 4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
-   Passphrase and press **Save passphrase**.
+   Passphrase and press Enter. It is saved encrypted for your Windows account and stays after you close or update the app.
+
+**Updates:** when a new version is out, a purple button appears at the top of Dreamview. Press it once; your choices and passphrase stay.
 
 ## How it works
 

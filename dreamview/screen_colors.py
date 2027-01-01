@@ -5,7 +5,9 @@ pixels across (screen_capture.py).
 """
 import math
 
-LAYOUTS={'around':'All the way around the screen','three':'Left, top and right','bars':'Two bars, left and right'}
+LAYOUTS={'around':'All the way around the screen','three':'Left, top and right','bars':'Two bars, left and right','top':'One strip, matching the top edge',
+         'bottom':'One strip, matching the bottom edge'}
+STRIPS=('top','bottom')
 CORNERS=('bottom left','top left','top right','bottom right')     # clockwise, seen from the front
 CLOCKWISE=('left','top','right','bottom')                          # the side that starts at each of those corners
 DEPTH=0.2          # how far in from the edge to look, as a share of the screen height
@@ -18,6 +20,7 @@ SIDE_COLORS={'left':(255,0,0),'top':(0,255,0),'right':(0,0,255),'bottom':(255,25
 
 def path(layout,corner,clockwise):
     """[(side, clockwise)] in the order the light runs, from its first segment."""
+    if layout in STRIPS:return [(layout,clockwise)]
     if layout=='bars':
         order=('left','right') if 'left' in corner else ('right','left');up='bottom' in corner
         return [(side,(side=='left')==up) for side in order]
@@ -52,6 +55,12 @@ def at(route,w,h,t):
 
 
 def sides(route,count,w,h):return [at(route,w,h,(i+0.5)/count)[0] for i in range(count)]
+
+
+def pattern(route,count,w,h):
+    """The test colours: one per side, or for a strip its left half red and its right half blue, so that its direction shows too."""
+    if len(route)>1:return [SIDE_COLORS[s] for s in sides(route,count,w,h)]
+    return [SIDE_COLORS['left' if point(*at(route,w,h,(i+0.5)/count))[0]<0.5 else 'right'] for i in range(count)]
 
 
 def zones(route,count,w,h):

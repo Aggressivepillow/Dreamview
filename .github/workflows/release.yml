@@ -1,0 +1,29 @@
+# Publishes the installer when a new VERSION reaches main. Installed copies offer it as an update.
+name: Release
+on:
+  push:
+    branches: [main]
+    paths: ['dreamview/__init__.py']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: ./.github/workflows/build.yml
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with: {name: Dreamview-Setup, path: out}
+      - run: |
+          tag="v$(python3 -c 'import dreamview;print(dreamview.VERSION)')"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already out."; exit 0; fi
+          gh release create "$tag" out/Dreamview-Setup.exe --target "$GITHUB_SHA" --title "Dreamview ${tag#v}" --generate-notes
