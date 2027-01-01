@@ -138,6 +138,10 @@ class Steps(unittest.TestCase):
         self.full=False;self.go(s,1.1);self.assertEqual(sent[-1],g.stream(False));self.assertTrue(self.screens[0].closed);self.assertFalse(s.on)
         count=len(sent);self.assertEqual(s.step(self.now),IDLE);self.assertEqual(len(sent),count)
 
+    def test_remembers_what_it_sent_and_where_it_came_from(self):
+        s=self.make(brightness=100);self.go(s,2);self.assertEqual(s.source,'screen');self.assertEqual(body(s.light.sent[-1])[6:9],bytes(s.out[0]))
+        self.full=False;self.go(s,1.1);self.assertIsNone(s.out)
+
     def test_a_still_picture_is_sent_rarely(self):
         s=self.make();self.go(s,3);before=len(s.light.sent);self.go(s,2);self.assertLessEqual(len(s.light.sent)-before,5)
 

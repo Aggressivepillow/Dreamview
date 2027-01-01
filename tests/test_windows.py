@@ -1,6 +1,8 @@
 """The Windows calls, on a real Windows: a drawn picture shrunk by Direct3D, and the live screen where the machine allows it."""
 import ctypes
 import os
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -81,6 +83,13 @@ class WindowsTests(unittest.TestCase):
         from dreamview.startup import Doorbell
         first,second=Doorbell('Dreamview-test'),Doorbell('Dreamview-test');self.addCleanup(first.close);self.addCleanup(second.close)
         self.assertFalse(first.rang());self.assertTrue(second.ring());self.assertTrue(first.rang());self.assertFalse(first.rang())
+
+    def test_the_window_fits_across(self):
+        """With Windows' own fonts: a page wider than the window would push the buttons at the top out of sight."""
+        code=("import pathlib,tempfile\nfrom PySide6.QtWidgets import QApplication\nfrom dreamview.window import Window\napp=QApplication([])\n"
+              "w=Window(pathlib.Path(tempfile.mkdtemp()))\nprint(w.seek_update.parentWidget().minimumSizeHint().width())\nw.close()\n")
+        done=subprocess.run([sys.executable,'-c',code],env=dict(os.environ,QT_QPA_PLATFORM='windows'),cwd=Path(__file__).parents[1],capture_output=True,text=True,timeout=60)
+        self.assertEqual(done.returncode,0,done.stderr);width=int(done.stdout.split()[-1]);print('\nThe page needs',width,'of the window\'s 720 across');self.assertLessEqual(width,690)
 
     def test_a_missing_screen_is_said(self):self.assertRaises(s.CaptureError,s.Screen,-99999,-99999)
 
