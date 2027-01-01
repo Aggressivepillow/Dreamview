@@ -166,6 +166,19 @@ class Steps(unittest.TestCase):
         before=s.shown;s.warn();s.step(self.now);self.assertNotEqual(s.shown,[(255,0,0)]*4);self.assertNotEqual(before,s.shown);s.let_go();self.assertEqual(s.light.sent[-1],g.stream(False))
         s=self.make(filled=False,effect='breathe',streams=False);self.go(s,2);self.assertEqual({body(m)['cmd'] for m in s.light.sent},{'turn','colorwc'})
 
+    def test_a_resting_color_without_a_game(self):
+        rest=(0,229,200);s=self.make(filled=False,rest=rest,brightness=100);sent=s.light.sent;self.go(s,1)
+        self.assertEqual(sent[:2],[g.turn(True),g.whole(rest)]);self.assertEqual(s.shown,[rest]*4);self.assertIn('Waiting for a game',s.status);self.assertIsNone(s.screen)
+        self.go(s,12);count=len(sent);self.go(s,30);self.assertEqual(len(sent),count)          # left alone after a while
+        self.full=True;self.go(s,2);self.assertIn(g.stream(True),sent);self.assertEqual(s.status,'Matching the screen.');self.assertGreater(body(sent[-1])[6],150)
+        at=len(sent);self.full=False;self.go(s,2);after=sent[at:];self.assertIn(g.stream(False),after);self.assertEqual(after[-1],g.whole(rest));self.assertNotIn(g.whole((255,190,120)),after)
+        at=len(sent);s.warn();self.go(s,0.5);frame=body(sent[-1]);self.assertGreater(frame[6],0);self.assertEqual(frame[7:9],b'\0\0');self.go(s,HOLD+0.5);self.assertEqual(sent[-1],g.whole(rest))
+        count=len(sent);s.finish();self.assertEqual(len(sent),count)
+
+    def test_a_resting_color_on_a_light_that_cannot_stream(self):
+        s=self.make(screens=[FakeScreen(),FakeScreen()],streams=False,rest=(0,229,200),brightness=100);self.go(s,2);self.full=False;self.go(s,2);self.assertEqual(s.light.sent[-1],g.whole((0,229,200)))
+        self.full=True;self.go(s,3);self.assertNotEqual(s.light.sent[-1],g.whole((0,229,200)));self.assertNotIn(g.whole((255,190,120)),s.light.sent)
+
     def test_no_network_is_said_and_tried_again(self):
         s=self.make();s.light.fail=True;s.step(self.now);self.assertIn('Could not send',s.status);s.light.fail=False;self.now+=3;self.go(s,1);self.assertEqual(s.status,'Matching the screen.')
 

@@ -103,6 +103,7 @@ class Window(QWidget):
 
         self.show_form=form=self.card('What this light shows');self.shows=self.note();form.addRow(self.shows)
         self.linked=QCheckBox('Linked: follows the game with my other lights');form.addRow(self.linked)
+        self.rest=QCheckBox('Show a color when no game is running');form.addRow(self.rest);self.rest_color=self.swatch('Color without a game');form.addRow('Color without a game',self.rest_color)
         self.effect=QComboBox()
         for key,words in effects.EFFECTS.items():self.effect.addItem(words,key)
         form.addRow('Shows',self.effect);self.color=self.swatch('Color');form.addRow('Color',self.color);self.color2=self.swatch('Second color');form.addRow('Second color',self.color2)
@@ -156,7 +157,7 @@ class Window(QWidget):
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
         self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
-        for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked):box.toggled.connect(self.change)
+        for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect):box.currentIndexChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
         self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
@@ -176,12 +177,13 @@ class Window(QWidget):
 
     def show_light(self):
         """Put the chosen light into the fields, without that counting as a change."""
-        x=self.lights[self.index];primary=QGuiApplication.primaryScreen();fields=(self.screen,self.layout_,self.corner,self.direction,self.segments,self.streams,self.linked,self.effect,self.speed)
+        x=self.lights[self.index];primary=QGuiApplication.primaryScreen();fields=(self.screen,self.layout_,self.corner,self.direction,self.segments,self.streams,self.linked,self.rest,self.effect,self.speed)
         for w in fields:w.blockSignals(True)
         self.name.setText(x['name']);self.address.setText(x['address']);self.screen.setCurrentIndex(max(0,self.screen.findData(x['screen'] or (primary.name() if primary else ''))))
         self.layout_.setCurrentIndex(self.layout_.findData(x['layout']));self.corner.setCurrentIndex(self.corner.findData(x['corner']))
         self.ways();self.direction.setCurrentIndex(self.direction.findData(x['clockwise']));self.segments.setValue(x['segments']);self.streams.setChecked(x['streams'])
         self.linked.setChecked(x['linked']);self.effect.setCurrentIndex(self.effect.findData(x['effect']));self.speed.setValue(x['speed']);self.paint(self.color,x['color']);self.paint(self.color2,x['color2'])
+        self.rest.setChecked(x['rest']);self.paint(self.rest_color,x['rest_color'])
         for w in fields:w.blockSignals(False)
         self.enable();self.label()
 
@@ -197,7 +199,8 @@ class Window(QWidget):
         """Take the fields over into the chosen light."""
         self.lights[self.index]=dict(self.lights[self.index],name=self.name.text().strip(),address=govee_lan.private(self.address.text()),segments=self.segments.value(),
             layout=self.layout_.currentData(),corner=self.corner.currentData(),clockwise=self.direction.currentData(),screen=self.screen.currentData() or '',streams=self.streams.isChecked(),
-            linked=self.linked.isChecked(),effect=self.effect.currentData(),color=self.color.text(),color2=self.color2.text(),speed=self.speed.value())
+            linked=self.linked.isChecked(),effect=self.effect.currentData(),color=self.color.text(),color2=self.color2.text(),speed=self.speed.value(),
+            rest=self.rest.isChecked(),rest_color=self.rest_color.text())
 
     def choose(self,i):self.index=i;self.show_light();self.tick()
 
@@ -213,7 +216,7 @@ class Window(QWidget):
         self.games_only.setEnabled(self.match.isChecked());self.steady.setEnabled(self.missile.isChecked())
         self.corner.setEnabled(around or bars);self.direction.setEnabled(not bars)
         own=not self.linked.isChecked();effect=self.effect.currentData();self.screen.setEnabled(not own)
-        for row,wanted in ((self.effect,own),(self.color,own and effect!='rainbow'),(self.color2,own and effect in effects.TWO),(self.speed,own and effect!='static')):
+        for row,wanted in ((self.rest,not own),(self.rest_color,not own and self.rest.isChecked()),(self.effect,own),(self.color,own and effect!='rainbow'),(self.color2,own and effect in effects.TWO),(self.speed,own and effect!='static')):
             self.show_form.setRowVisible(row,wanted)
 
     def choices(self):
@@ -228,7 +231,7 @@ class Window(QWidget):
             at=chosen.geometry().topLeft()          # Qt leaves the corner of a scaled screen in Windows' own coordinates
             out.setdefault(x['address'],Config(x['address'],x['segments'],x['layout'],x['corner'],x['clockwise'],(at.x(),at.y()),s['match'],s['missile'],
                                                s['games_only'],x['streams'],s['brightness'],s['steady'],
-                                               '' if x['linked'] else x['effect'],effects.rgb(x['color']),effects.rgb(x['color2']),x['speed']))
+                                               '' if x['linked'] else x['effect'],effects.rgb(x['color']),effects.rgb(x['color2']),x['speed'],effects.rgb(x['rest_color']) if x['rest'] else None))
         return list(out.values())
 
     def save(self):

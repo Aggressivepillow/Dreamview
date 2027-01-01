@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.4.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.5.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -29,13 +29,15 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 **On the owner's PC:** 0.1.0 found the H6609. **Not tested:** colors on a real light, several real lights, a real game, HDR, frame rate cost while playing, and whether the game accepts Dreamview and Nexus at the
 same time.
 
-**First game result (0.3.0):** the lights did not change in World of Warcraft, which only has windowed full screen. Cause not confirmed on the
-owner's PC. 0.4.0 no longer judges by the one window at the middle of the screen, allows a few pixels' gap, ignores overlays, and the status
+**First game result (0.3.0):** the lights did not change in World of Warcraft at first, which only has windowed full screen, and later did. Cause
+not confirmed on the owner's PC. 0.4.0 no longer judges by the one window at the middle of the screen, allows a few pixels' gap, ignores overlays, and the status
 line names the window in the way.
+
+**The owner's wish:** monitors turquoise without a game and matching it with one; the light under the desk always purple, so unlinked.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
 
-**Next step:** the owner tests each of the three lights, and updates from 0.3.0 to 0.4.0, the first real update. 0.4.0 lets any light be unlinked, asked for the
+**Next step:** the owner tests each of the three lights, and says how the first real update, 0.3.0 to 0.4.0, went. 0.4.0 lets any light be unlinked, asked for the
 one under the desk.
 The installer is not code signed.

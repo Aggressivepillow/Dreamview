@@ -12,7 +12,7 @@ LIMIT=64*1024
 MANY=16             # lights
 DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,lights=[])
 LIGHT=dict(name='',address='',model='',device='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',streams=True,
-           linked=True,effect='static',color='#8f6bff',color2='#38b6ff',speed=30)
+           linked=True,effect='static',color='#9b00ff',color2='#38b6ff',speed=30,rest=True,rest_color='#00e5c8')
 
 
 def folder():
@@ -29,7 +29,7 @@ def allowed(key,value):
     if key=='brightness':return 5<=value<=100
     if key=='speed':return 1<=value<=100
     if key=='effect':return value in EFFECTS
-    if key in ('color','color2'):return bool(HEX.match(value))
+    if key in ('color','color2','rest_color'):return bool(HEX.match(value))
     if key=='layout':return value in LAYOUTS
     if key=='corner':return value in CORNERS
     return len(value)<=(40 if key=='name' else 200) if key in ('name','screen') else True
@@ -39,10 +39,16 @@ def cleaned(raw,defaults):
     return {k:raw[k] if type(raw.get(k)) is type(d) and allowed(k,raw[k]) else d for k,d in defaults.items()}
 
 
+def light(raw):
+    out=cleaned(raw,LIGHT)
+    if 'rest_color' not in raw and out['color']=='#8f6bff':out['color']=LIGHT['color']         # 0.4.0's default, never chosen
+    return out
+
+
 def checked(raw):
     raw=raw if isinstance(raw,dict) else {};out=cleaned(raw,DEFAULTS)
     lights=out['lights'] if 'lights' in raw else [raw] if raw.get('address') else []         # 0.1.0 kept its one light at the top level
-    out['lights']=[x for x in (cleaned(l,LIGHT) for l in lights[:MANY] if isinstance(l,dict)) if x['address']];return out
+    out['lights']=[x for x in (light(l) for l in lights[:MANY] if isinstance(l,dict)) if x['address']];return out
 
 
 def load(data):

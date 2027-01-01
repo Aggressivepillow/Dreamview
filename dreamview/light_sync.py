@@ -19,6 +19,7 @@ HOLD=1.5               # the red stays this long after the last warning, so a bl
 REPEAT=0.5             # a still picture is sent again this often
 TEST=8.0
 GLIDE=0.4
+SETTLE=10.0            # a still color is repeated this long, then left alone so that the phone app or a voice assistant can change it
 RESTING=(255,190,120)  # a light that can't stream does not go back to its own colour by itself; leave it a warm white
 
 
@@ -40,6 +41,7 @@ class Config:
     color:tuple=(255,255,255)
     color2:tuple=(255,255,255)
     speed:int=30
+    rest:tuple|None=None        # the color of a linked light while there is no game; None gives it back to its own
 
 
 def windows_screen(at):
@@ -88,7 +90,7 @@ class Sync:
         self.route=colors.path(config.layout,config.corner,config.clockwise);self.places=None;self.shape=None
         self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.why='';self.on=False;self.due=[];self.ready=0.0
         self.shown=None;self.sent=None;self.sent_at=0.0;self.warned=self.began=None;self.test_until=0.0
-        self.status='Starting.';self.problem='';self.next=0.0;self.failed=self.streaming=False
+        self.status='Starting.';self.problem='';self.next=self.still_since=0.0;self.failed=self.streaming=self.still=False
 
     def warn(self):self.warned=self.clock()
 
@@ -109,15 +111,20 @@ class Sync:
         if self.looked is None or now-self.looked>=LOOK:
             self.looked=now;self.game,self.why=(c.match and not c.effect,'') if not (c.match and c.games_only and not c.effect) else self.filled(c.screen)
         if not self.game:self.drop_screen()
-        if not (alarm or testing or self.game or c.effect):
+        resting=not (alarm or testing or self.game or c.effect)
+        if resting:
             self.status=('Waiting for a game that fills the screen. '+self.why).strip() if c.match else 'Waiting for a missile warning.'
-            if self.on:self.let_go()
-            return IDLE
-        streams=c.streams and (testing or c.effect!='static')        # one still color needs no stream, and stays when Dreamview closes
+            if c.rest is None:
+                if self.on:self.let_go()
+                return IDLE
+        still=resting or c.effect=='static' and not testing        # one still color needs no stream, and stays when Dreamview closes
+        streams=c.streams and not still
         try:
-            if self.on and self.streaming!=streams:self.let_go()
+            if self.on and (self.streaming,self.still)!=(streams,still):self.change()
+            self.still=still
             if alarm:wanted=[colors.alarm(now-self.began,c.steady)]*c.segments;self.shown=wanted;self.status='Missile warning.'
             elif testing:wanted=self.pattern();self.shown=wanted;self.status='Test: left red, right blue.' if len(self.route)==1 else 'Test: left red, top green, right blue, bottom white.'
+            elif resting:wanted=self.shown=[c.rest]*c.segments
             elif c.effect:wanted=self.own(now);self.shown=wanted;self.status='Unlinked: '+effects.EFFECTS[c.effect].lower()+'.'
             else:
                 wanted=self.seen(now)
@@ -128,7 +135,7 @@ class Sync:
             if not self.on:self.take(now,streams)
             self.show(colors.finished(wanted,c.brightness),now)
         except OSError as exc:self.status='Could not send to the lights ('+type(exc).__name__+'). Check the address and your network.';return RETRY
-        if c.effect=='static' and not testing:return IDLE
+        if still:return IDLE
         return max(0.001,1/FPS-(self.clock()-begun))
 
     def own(self,now):
@@ -157,7 +164,7 @@ class Sync:
 
     def take(self,now,streams):
         """Switch the light on and into streaming. Commands sent back to back get lost, and so does a single start at times."""
-        self.on=True;self.streaming=streams;self.sent=None;self.light.send(govee_lan.turn(True))
+        self.on=True;self.streaming=streams;self.sent=None;self.still_since=now;self.light.send(govee_lan.turn(True))
         self.due=[(now+0.2,govee_lan.stream(True)),(now+0.7,govee_lan.stream(True))] if streams else []
         self.ready=now+(0.25 if streams else 0.2)
 
@@ -166,15 +173,20 @@ class Sync:
         if now<self.ready:return
         if not self.streaming:
             one=tuple(round(sum(c[i] for c in wanted)/len(wanted)) for i in range(3))
-            if (one!=self.sent or now-self.sent_at>=2) and now-self.sent_at>=1/WHOLE_FPS:self.light.send(govee_lan.whole(one));self.sent=one;self.sent_at=now
+            if (one!=self.sent or now-self.sent_at>=2 and not (self.still and now-self.still_since>SETTLE)) and now-self.sent_at>=1/WHOLE_FPS:self.light.send(govee_lan.whole(one));self.sent=one;self.sent_at=now
         elif wanted!=self.sent or now-self.sent_at>=REPEAT:self.light.send(govee_lan.frame(wanted));self.sent=wanted;self.sent_at=now
 
+    def change(self):
+        """Between streaming and a still color: start afresh, without a moment of other colors."""
+        self.on=False;self.due=[]
+        if self.streaming:self.light.send(govee_lan.stream(False))
+
     def let_go(self):
-        """Give the light back to its own colours. An unlinked still color is left on."""
+        """Give the light back to its own colours. A still color is left on."""
         if not self.on:return
         self.on=False;self.shown=None;self.due=[]
         if self.streaming:self.light.send(govee_lan.stream(False))
-        elif self.config.effect!='static':self.light.send(govee_lan.whole(RESTING))
+        elif not self.still:self.light.send(govee_lan.whole(RESTING))
 
     def drop_screen(self):
         if self.screen is not None:self.screen.close();self.screen=None
