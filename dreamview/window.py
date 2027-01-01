@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
 from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMenu,QMessageBox,QPushButton,
                                QScrollArea,QSlider,QSpinBox,QSystemTrayIcon,QVBoxLayout,QWidget)
 
-from . import VERSION,effects,govee_lan,passphrase_store,settings,startup,updates
+from . import VERSION,effects,govee_lan,openrgb,passphrase_store,settings,startup,updates
 from . import screen_colors as colors
 from .game_telemetry import Watch,valid_passphrase
 from .light_sync import Config,Rig
@@ -33,6 +33,9 @@ FIND_HELP=('In the Govee Home phone app, open the light, then its settings, and 
            'which your router lists.')
 GAME_HELP=('In Star Citizen, set Game Telemetry to Yes and Local Services Access to Local Only, then copy the Game Telemetry Passphrase and save it '
            'here. It is stored encrypted for your Windows account and goes only to the game on this PC.')
+
+PC_HELP=('Open OpenRGB on this PC and start its SDK Server (set its host to 127.0.0.1 so that only this PC can reach it). Your PC lights go back '
+         'to what they showed when the warning ends. The test works whether or not Dreamview is turned on.')
 
 
 class Answers(QObject):
@@ -68,9 +71,9 @@ class Preview(QWidget):
 
 class Window(QWidget):
     closed=Signal()
-    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates):
+    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates,pc=openrgb.Flasher):
         super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.lights=self.saved['lights'] or [dict(settings.LIGHT)];self.index=0;self.make_sync,self.make_watch,self.find=sync,watch,find
-        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.update_ready=None;self.updating=self.closing=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
+        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.pc=pc();self.pc.start();self.update_ready=None;self.updating=self.closing=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
         self.answers=Answers(self);self.answers.found.connect(self.found);self.answers.looked.connect(self.looked);self.answers.fetched.connect(self.fetched)
         self.answers.share.connect(lambda share:self.update_note.setText(f'Downloading, {share:.0%}'));self.wheel=Wheel(self);self.build();self.fill()
         self.timer=QTimer(self);self.timer.setInterval(66);self.timer.timeout.connect(self.tick);self.timer.start()
@@ -135,6 +138,9 @@ class Window(QWidget):
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
         self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
 
+        form=self.card('PC lights');self.pc_lights=QCheckBox('Flash them red on a missile warning, through OpenRGB');form.addRow(self.pc_lights)
+        self.pc_test=QPushButton('Test PC lights for 3 seconds');form.addRow(self.pc_test);self.pc_note=self.note(PC_HELP);form.addRow(self.pc_note)
+
         form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, in the tray');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
         self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
         self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens and twice a day.');form.addRow(self.update_note);self.column.addStretch(1)
@@ -157,12 +163,12 @@ class Window(QWidget):
             g=screen.geometry();r=screen.devicePixelRatio();main=screen is QGuiApplication.primaryScreen()
             self.screen.addItem(f'{screen.name() or "Screen"} ({round(g.width()*r)} x {round(g.height()*r)}){", main" if main else ""}',screen.name())
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
-        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.autostart.setChecked(s['autostart']);self.power.setChecked(s['on']);self.show_light()
+        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.autostart.setChecked(s['autostart']);self.pc_lights.setChecked(s['pc_lights']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect):box.currentIndexChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_lights.toggled.connect(self.change);self.pc_test.clicked.connect(self.test_pc);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -223,7 +229,7 @@ class Window(QWidget):
 
     def choices(self):
         return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
-                    steady=self.steady.isChecked(),brightness=self.brightness.value(),autostart=self.autostart.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
+                    steady=self.steady.isChecked(),brightness=self.brightness.value(),autostart=self.autostart.isChecked(),pc_lights=self.pc_lights.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
 
     def configs(self):
         """One Config per light; an address typed twice counts once."""
@@ -240,6 +246,13 @@ class Window(QWidget):
         self.store();self.saved=self.choices()
         try:settings.save(self.data,self.saved)
         except OSError as exc:self.light_note.setText('Could not save your choices ('+type(exc).__name__+').')
+        self.pc_settings()
+
+    def pc_settings(self):
+        s=self.saved;self.pc.brightness,self.pc.steady=s['brightness'],s['steady']
+        if not (s['on'] and s['missile'] and s['pc_lights']):self.pc.cancel()
+
+    def test_pc(self):self.store();self.pc.brightness,self.pc.steady=self.brightness.value(),self.steady.isChecked();self.pc.test()
 
     def apply(self):
         """Save the choices and run with them."""
@@ -263,8 +276,9 @@ class Window(QWidget):
 
     def warned(self):
         """From the telemetry thread."""
-        sync=self.sync
+        sync=self.sync;s=self.saved
         if sync is not None:sync.warn()
+        if s['on'] and s['missile'] and s['pc_lights']:self.pc.warn()
 
     def hush(self):
         if self.watch is not None:self.watch.stop();self.watch=None
@@ -390,12 +404,13 @@ class Window(QWidget):
         lamp=next((x for x in lamps if x.config.address==self.lights[self.index]['address']),None)
         if self.doorbell is not None and self.doorbell.rang():self.bring_back()
         if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None)
+        self.pc_note.setText(self.pc.status or PC_HELP)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
     def closeEvent(self,event):
         if self.later.isActive():self.save()          # a change made just before closing
-        self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
+        self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();self.pc.stop();super().closeEvent(event)
         if self.tray is not None:self.tray.hide()
         self.closed.emit()
 

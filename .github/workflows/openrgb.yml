@@ -1,0 +1,27 @@
+# The OpenRGB part against OpenRGB's own server, with a virtual network (E1.31) device. Runs only when that part changes.
+name: OpenRGB
+on:
+  pull_request:
+    paths: ['dreamview/openrgb.py','tools/openrgb_check.py','.github/workflows/openrgb.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - name: Flash and restore
+        run: |
+          $ErrorActionPreference='Stop'
+          Invoke-WebRequest https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.msi -OutFile "$env:RUNNER_TEMP\orgb.msi"
+          if ((Get-FileHash "$env:RUNNER_TEMP\orgb.msi").Hash -ne 'A4CE48A5E1532750AD4F5248424D42F7F2C710775CEE88DB070CCDB63C549CAA') { throw 'Not the expected OpenRGB installer.' }
+          Start-Process msiexec -ArgumentList '/a',"$env:RUNNER_TEMP\orgb.msi",'/qn',"TARGETDIR=$env:RUNNER_TEMP\orgb" -Wait
+          $exe=Get-ChildItem "$env:RUNNER_TEMP\orgb" -Recurse -Filter OpenRGB.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\conf" | Out-Null
+          Set-Content "$env:RUNNER_TEMP\conf\OpenRGB.json" '{"E131Devices":{"devices":[{"name":"Stand-in strip","num_leds":8,"start_universe":1,"start_channel":1,"keepalive_time":0,"type":1}]}}'
+          $p=Start-Process $exe.FullName -ArgumentList '--server','--config',"$env:RUNNER_TEMP\conf" -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\orgb.log"
+          try { python tools/openrgb_check.py; if ($LASTEXITCODE -ne 0) { throw 'The check failed.' } }
+          finally { if (-not $p.HasExited) { $p.Kill() }; Get-Content "$env:RUNNER_TEMP\orgb.log" -ErrorAction SilentlyContinue | Select-Object -Last 40 }
