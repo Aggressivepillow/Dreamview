@@ -25,7 +25,9 @@ Need ((Run $exe $null 60) -eq 0) 'installed program opens and closes'
 
 # An update while Dreamview is still open: the installer has to wait for it, replace it, and open the new one.
 Set-Content "$app\_internal\left-over.txt" 'old'
-$env:DREAMVIEW_SMOKE_MS='9000'; $old=Start-Process $exe -PassThru; Start-Sleep 5; $env:DREAMVIEW_SMOKE_MS='15000'
+$env:DREAMVIEW_SMOKE_MS='15000'; $old=Start-Process $exe '--minimized' -PassThru; Start-Sleep 5
+Need ((Run $exe $null 20) -eq 0) 'a second start shows the open one'
+ $env:DREAMVIEW_SMOKE_MS='15000'
 $setupRun=Start-Process $Setup ($quiet+'/UPDATE=1') -PassThru; Start-Sleep 1
 Need (-not $old.HasExited -and -not $setupRun.HasExited) 'installer waits for the open program'
 if (-not $setupRun.WaitForExit(120000)) { throw 'The update did not finish.' }
@@ -36,7 +38,10 @@ Need $new 'new program was opened'
 $new | Wait-Process -Timeout 60
 Need ((Get-Content "$data\settings.json" -Raw) -match '41') 'settings are kept'
 
+$run='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+if (-not (Test-Path $run)) { New-Item $run | Out-Null }; Set-ItemProperty $run Dreamview 'x'; Set-ItemProperty $run Other 'y'
 Need ((Run "$app\unins000.exe" @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')) -eq 0) 'removes'
 Start-Sleep 3
 Need (-not (Test-Path $exe)) 'program is gone'
+Need (-not (Get-ItemProperty $run).Dreamview -and (Get-ItemProperty $run).Other -eq 'y') 'no longer starts with Windows, other programs still do'
 Need (Test-Path "$data\settings.json") 'settings stay after removal'

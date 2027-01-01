@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
 from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMessageBox,QPushButton,
                                QScrollArea,QSlider,QSpinBox,QVBoxLayout,QWidget)
 
-from . import VERSION,effects,govee_lan,passphrase_store,settings,updates
+from . import VERSION,effects,govee_lan,passphrase_store,settings,startup,updates
 from . import screen_colors as colors
 from .game_telemetry import Watch,valid_passphrase
 from .light_sync import Config,Rig
@@ -134,8 +134,9 @@ class Window(QWidget):
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
         self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
 
-        form=self.card('Updates');self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
-        self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens.');form.addRow(self.update_note);self.column.addStretch(1)
+        form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, minimized');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
+        self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
+        self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens and twice a day.');form.addRow(self.update_note);self.column.addStretch(1)
         for widget in (*self.findChildren(QComboBox),self.segments,self.brightness,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
 
     def swatch(self,name):
@@ -155,12 +156,12 @@ class Window(QWidget):
             g=screen.geometry();r=screen.devicePixelRatio();main=screen is QGuiApplication.primaryScreen()
             self.screen.addItem(f'{screen.name() or "Screen"} ({round(g.width()*r)} x {round(g.height()*r)}){", main" if main else ""}',screen.name())
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
-        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.power.setChecked(s['on']);self.show_light()
+        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.autostart.setChecked(s['autostart']);self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect):box.currentIndexChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -221,7 +222,7 @@ class Window(QWidget):
 
     def choices(self):
         return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
-                    steady=self.steady.isChecked(),brightness=self.brightness.value(),lights=[dict(x) for x in self.lights if x['address']])
+                    steady=self.steady.isChecked(),brightness=self.brightness.value(),autostart=self.autostart.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
 
     def configs(self):
         """One Config per light; an address typed twice counts once."""
@@ -306,7 +307,20 @@ class Window(QWidget):
             f'Found {count} lights. Choose one under Light and press Test to see which it is, then set its name, screen and layout. Repeat for the others.')
 
     # Updates -----------------------------------------------------------------------------------------------------
+    def start_with_windows(self,on):
+        self.save();problem=''
+        if updates.packaged():
+            try:startup.switch(on)
+            except OSError as exc:problem='Windows did not accept that ('+type(exc).__name__+').'
+        self.start_note.setText(problem);self.start_note.setVisible(bool(problem))
+
+    def settle_startup(self):
+        """When Dreamview opens: follow a switch-off in Task Manager, otherwise make Windows match the saved choice."""
+        if self.autostart.isChecked() and startup.blocked():self.autostart.setChecked(False)
+        else:self.start_with_windows(self.autostart.isChecked())
+
     def look_for_update(self):
+        if self.updating:return
         self.seek_update.setEnabled(False);self.update_note.setText('Looking...');self.updates.later(self.updates.look,self.answers.looked.emit)
 
     def looked(self,update,problem):
@@ -372,16 +386,20 @@ def mark_running():
     return make(None,0,'Dreamview-running')
 
 
-def main(smoke=False):
+def main(smoke=False,minimized=False):
     app=QApplication([]);app.setApplicationName('Dreamview');app.setWindowIcon(icon());data=settings.folder();data.mkdir(parents=True,exist_ok=True)
     running=mark_running()  # noqa: F841  held until the program ends
     lock=QLockFile(str(data/'running.lock'));lock.setStaleLockTime(0)
-    if not lock.tryLock(100):QMessageBox.information(None,'Dreamview','Dreamview is already open.');return 1
-    window=Window(data);window.show()
+    if not lock.tryLock(100):
+        if minimized or startup.show_open_one():return 0
+        QMessageBox.information(None,'Dreamview','Dreamview is already open.');return 1
+    window=Window(data);window.showMinimized() if minimized else window.show()
     if smoke:
         if app.windowIcon().isNull():return 3
         QTimer.singleShot(int(os.environ.get('DREAMVIEW_SMOKE_MS') or 1500),window.close)
     else:
         updates.tidy(data)
-        if updates.packaged():window.look_for_update()
+        if updates.packaged():
+            window.settle_startup();QTimer.singleShot(60000 if minimized else 0,window.look_for_update)         # the network is not up yet just after Windows starts
+            again=QTimer(window);again.timeout.connect(window.look_for_update);again.start(12*3600*1000)
     return app.exec()

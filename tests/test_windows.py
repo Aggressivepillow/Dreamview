@@ -64,6 +64,19 @@ class WindowsTests(unittest.TestCase):
         for sizes in (((wide,high-48),),((wide,high),(wide,high-48))):got=check(*sizes);self.assertFalse(got[0]);self.assertIn('Stand-in',got[1])
         self.assertEqual(check((wide,high),(wide,high-48,0x20)),(True,''))         # a click-through overlay in front
 
+    def test_start_with_windows(self):
+        import winreg as reg
+
+        from dreamview import startup
+        name='Dreamview-test'
+        def value():
+            try:
+                with reg.OpenKey(reg.HKEY_CURRENT_USER,startup.RUN) as k:return reg.QueryValueEx(k,name)[0]
+            except FileNotFoundError:return None
+        self.addCleanup(startup.switch,False,name);startup.switch(True,name);self.assertEqual(value(),startup.command());self.assertFalse(startup.blocked(name))
+        with reg.CreateKeyEx(reg.HKEY_CURRENT_USER,startup.APPROVED,0,reg.KEY_SET_VALUE) as k:reg.SetValueEx(k,name,0,reg.REG_BINARY,b'\x03'+bytes(11))
+        self.assertTrue(startup.blocked(name));startup.switch(True,name);self.assertFalse(startup.blocked(name));startup.switch(False,name);self.assertIsNone(value());startup.switch(False,name)
+
     def test_a_missing_screen_is_said(self):self.assertRaises(s.CaptureError,s.Screen,-99999,-99999)
 
     def test_passphrase_is_encrypted(self):

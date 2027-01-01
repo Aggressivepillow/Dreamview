@@ -41,6 +41,10 @@ Source: "..\dist\Dreamview\*"; DestDir: "{app}"; Flags: ignoreversion recursesub
 Name: "{autoprograms}\Dreamview"; Filename: "{app}\Dreamview.exe"
 Name: "{autodesktop}\Dreamview"; Filename: "{app}\Dreamview.exe"; Tasks: desktopicon
 
+; Dreamview writes this value itself (startup.py); here it is only removed with the program.
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Dreamview"; Flags: dontcreatekey uninsdeletevalue
+
 [Run]
 Filename: "{app}\Dreamview.exe"; Description: "Open Dreamview"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\Dreamview.exe"; Flags: nowait skipifnotsilent; Check: Updating

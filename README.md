@@ -4,7 +4,7 @@ A small Windows app that makes Govee lights follow the game on screen, and pulse
 It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.5.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
+> **Status: 0.6.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
@@ -15,6 +15,8 @@ Govee or Cloud Imperium Games.
    right half blue). If a side is wrong, change the corner or direction. Give it a name and its screen, then do the next light.
 4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
    Passphrase and press Enter. It is saved encrypted for your Windows account and stays after you close or update the app.
+
+**Start with Windows:** on at first, and it opens minimized. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
 
 **Updates:** when a new version is out, a purple button appears at the top of Dreamview. Press it once; your choices and passphrase stay.
 

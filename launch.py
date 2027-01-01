@@ -2,6 +2,7 @@
 import os
 import sys
 
+from dreamview.startup import MINIMIZED
 from dreamview.window import main
 
 if __name__=='__main__':
@@ -13,4 +14,4 @@ if __name__=='__main__':
 
         from dreamview.game_telemetry import messages
         messages()
-    sys.exit(main(smoke))
+    sys.exit(main(smoke,MINIMIZED in sys.argv[1:]))

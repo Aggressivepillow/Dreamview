@@ -19,7 +19,7 @@ HOLD=1.5               # the red stays this long after the last warning, so a bl
 REPEAT=0.5             # a still picture is sent again this often
 TEST=8.0
 GLIDE=0.4
-SETTLE=10.0            # a still color is repeated this long, then left alone so that the phone app or a voice assistant can change it
+SETTLE=30.0            # a still color is repeated this long, then left alone so that the phone app or a voice assistant can change it
 RESTING=(255,190,120)  # a light that can't stream does not go back to its own colour by itself; leave it a warm white
 
 
@@ -164,7 +164,8 @@ class Sync:
 
     def take(self,now,streams):
         """Switch the light on and into streaming. Commands sent back to back get lost, and so does a single start at times."""
-        self.on=True;self.streaming=streams;self.sent=None;self.still_since=now;self.light.send(govee_lan.turn(True))
+        self.light.send(govee_lan.turn(True))          # raises without a network, as just after Windows starts: then all of this is tried again
+        self.on=True;self.streaming=streams;self.sent=None;self.still_since=now
         self.due=[(now+0.2,govee_lan.stream(True)),(now+0.7,govee_lan.stream(True))] if streams else []
         self.ready=now+(0.25 if streams else 0.2)
 

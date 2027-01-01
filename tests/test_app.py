@@ -13,7 +13,7 @@ import grpc
 from PySide6.QtWidgets import QApplication
 
 from dreamview import game_telemetry as t
-from dreamview import passphrase_store,settings,updates
+from dreamview import passphrase_store,settings,startup,updates
 from dreamview.window import Window
 
 APP=QApplication.instance() or QApplication([])
@@ -152,6 +152,17 @@ class Windowed(unittest.TestCase):
     def test_colors_from_the_version_before(self):
         said='{"lights":[{"address":"192.168.1.7","color":"#8f6bff"},{"address":"192.168.1.8","color":"#123456","linked":false}]}';(self.dir/settings.FILE).write_text(said)
         one,two=settings.load(self.dir)['lights'];self.assertEqual((one['color'],one['rest'],one['rest_color']),('#9b00ff',True,'#00e5c8'));self.assertEqual((two['color'],two['linked']),('#123456',False))
+
+    def test_start_with_windows(self):
+        w=self.w;done=[];self.assertTrue(w.autostart.isChecked());w.autostart.click();self.assertFalse(settings.load(self.dir)['autostart']);w.autostart.click()
+        with patch.object(updates,'packaged',lambda:True),patch.object(startup,'switch',done.append):
+            w.settle_startup();self.assertEqual(done,[True]);w.autostart.click();self.assertEqual(done,[True,False]);w.settle_startup();self.assertEqual(done[2:],[False])
+            w.autostart.click()
+            with patch.object(startup,'blocked',lambda:True):w.settle_startup()
+            self.assertFalse(w.autostart.isChecked());self.assertEqual(done[-1],False)
+            def refuse(_):raise PermissionError
+            with patch.object(startup,'switch',refuse):w.autostart.click()
+            self.assertIn('did not accept',w.start_note.text())
 
     def test_adding_by_address(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()
