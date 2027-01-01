@@ -1,8 +1,8 @@
 # Handoff
 
-State as of 2027-01-01, version 0.8.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.9.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
-**Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
+**Objective:** Govee lights that match the game on screen and pulse red on a missile warning and turn yellow or red on low ship readings, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
 
 **The light it is made for:** Govee Gaming Light for Monitor G1 (H6609). A public list says it streams 10 sections over the network, checked on
@@ -16,7 +16,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/screen_colors.py` | Which pixels belong to which section; the red pulse |
 | `dreamview/effects.py` | What an unlinked light shows by itself |
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
-| `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light |
+| `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light, and the gauges a light can warn about |
 | `dreamview/openrgb.py` | PC lights through OpenRGB's SDK server: flash on a warning, then restore |
 | `dreamview/startup.py` | Starting with Windows, and asking the Dreamview that is already open to show its window |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
@@ -44,6 +44,10 @@ line names the window in the way.
 so it kept its own color. The owner then reported that all seem to work.
 
 **Close to tray (0.8.0):** the X button hides the window by default; Quit on the tray icon ends Dreamview, as do signing out and an update.
+
+**Ship warnings (0.9.0):** each light can warn (yellow, then red, steady) for ship health, shields, hydrogen fuel, quantum fuel or the player's health.
+Linked lights default to ship health at 75% and 40%; these thresholds are our guess, not the game's. The telemetry has one health number for the whole
+ship, not the hull alone. A light can instead show a level bar (`bar`). A missile warning wins over both. Not tried in a real game. `lamp.source` is `'gauge'` while one shows.
 
 **OpenRGB (0.7.0):** checked against a real OpenRGB server with a virtual device in CI (`.github/workflows/openrgb.yml`), not the owner's hardware.
 
