@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.7.1. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.8.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -40,12 +40,14 @@ line names the window in the way.
 **Top light purple in dark scenes (reported on 0.6.0):** likely a faint tint, strengthened by the color boost, which an LED shows as purple.
 0.6.1 fades near-black to off. Not confirmed on the light: if it stays purple on a fully black screen, the cause is something else.
 
-**Top strip still purple (reported on the latest release, after 0.6.1):** cause unknown. 0.7.1 shows in the window what each light is sent and from which screen edge, to tell
-Dreamview's colors apart from what the light or network does with them. It also moves **Check for updates** to the top, where it can be found.
+**Top strip stayed purple:** found on 0.7.1: Dreamview had only two of the three lights (under the desk and the bottom monitor); the top one had never been found by the search,
+so it kept its own color. The owner then reported that all seem to work.
+
+**Close to tray (0.8.0):** the X button hides the window by default; Quit on the tray icon ends Dreamview, as do signing out and an update.
 
 **OpenRGB (0.7.0):** checked against a real OpenRGB server with a virtual device in CI (`.github/workflows/openrgb.yml`), not the owner's hardware.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
 
-**Next step:** the owner compares the top light with its row under *What each light is being sent*. The installer is not code signed.
+**Next step:** the owner confirms each light follows as wanted (monitors match, under the desk purple and unlinked). The installer is not code signed.

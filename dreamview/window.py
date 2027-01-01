@@ -92,7 +92,7 @@ class Window(QWidget):
     closed=Signal()
     def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates,pc=openrgb.Flasher):
         super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.lights=self.saved['lights'] or [dict(settings.LIGHT)];self.index=0;self.make_sync,self.make_watch,self.find=sync,watch,find
-        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.pc=pc();self.pc.start();self.update_ready=None;self.updating=self.closing=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
+        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.pc=pc();self.pc.start();self.update_ready=None;self.updating=self.closing=self.quitting=self.told=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
         self.answers=Answers(self);self.answers.found.connect(self.found);self.answers.looked.connect(self.looked);self.answers.fetched.connect(self.fetched)
         self.answers.share.connect(lambda share:self.update_note.setText(f'Downloading, {share:.0%}'));self.wheel=Wheel(self);self.build();self.fill()
         self.timer=QTimer(self);self.timer.setInterval(66);self.timer.timeout.connect(self.tick);self.timer.start()
@@ -168,6 +168,7 @@ class Window(QWidget):
         self.pc_test=QPushButton('Test PC lights for 3 seconds');form.addRow(self.pc_test);self.pc_note=self.note(PC_HELP);form.addRow(self.pc_note)
 
         form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, in the tray');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
+        self.close_to_tray=QCheckBox('Closing the window keeps Dreamview running next to the clock');form.addRow(self.close_to_tray)
         form.addRow(self.note('Dreamview also looks for a new version by itself when it opens and twice a day.'));self.column.addStretch(1)
         for widget in (*self.findChildren(QComboBox),self.segments,self.brightness,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
 
@@ -188,12 +189,12 @@ class Window(QWidget):
             g=screen.geometry();r=screen.devicePixelRatio();main=screen is QGuiApplication.primaryScreen()
             self.screen.addItem(f'{screen.name() or "Screen"} ({round(g.width()*r)} x {round(g.height()*r)}){", main" if main else ""}',screen.name())
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
-        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.autostart.setChecked(s['autostart']);self.pc_lights.setChecked(s['pc_lights']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
+        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.autostart.setChecked(s['autostart']);self.close_to_tray.setChecked(s['close_to_tray']);self.pc_lights.setChecked(s['pc_lights']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect):box.currentIndexChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_lights.toggled.connect(self.change);self.pc_test.clicked.connect(self.test_pc);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_lights.toggled.connect(self.change);self.pc_test.clicked.connect(self.test_pc);self.seek_update.clicked.connect(self.look_for_update);self.close_to_tray.toggled.connect(lambda _:self.save());self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -254,7 +255,7 @@ class Window(QWidget):
 
     def choices(self):
         return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
-                    steady=self.steady.isChecked(),brightness=self.brightness.value(),autostart=self.autostart.isChecked(),pc_lights=self.pc_lights.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
+                    steady=self.steady.isChecked(),brightness=self.brightness.value(),autostart=self.autostart.isChecked(),close_to_tray=self.close_to_tray.isChecked(),pc_lights=self.pc_lights.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
 
     def configs(self):
         """One Config per light; an address typed twice counts once."""
@@ -382,7 +383,7 @@ class Window(QWidget):
         if not problem:
             try:self.updates.install(path)
             except updates.UpdateError as exc:problem=str(exc)
-        if not problem:self.close();return
+        if not problem:self.quit();return
         self.updating=False;self.offer.setEnabled(True);self.looked(self.update_ready,problem)
 
     # The passphrase ----------------------------------------------------------------------------------------------
@@ -403,10 +404,10 @@ class Window(QWidget):
 
     # The tray ----------------------------------------------------------------------------------------------------
     def use_tray(self):
-        """An icon next to the clock. Minimizing hides the window there; closing it still ends Dreamview."""
+        """An icon next to the clock. Minimizing hides the window there, and so does closing it unless that is switched off."""
         self.tray=QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull() else icon(),self);self.tray.setToolTip('Dreamview');self.menu=menu=QMenu()
         menu.addAction('Open Dreamview',self.bring_back);lights=menu.addAction('Lights on');lights.setCheckable(True);lights.setChecked(self.power.isChecked())
-        lights.toggled.connect(self.power.setChecked);self.power.toggled.connect(lights.setChecked);menu.addSeparator();menu.addAction('Quit',self.close)
+        lights.toggled.connect(self.power.setChecked);self.power.toggled.connect(lights.setChecked);menu.addSeparator();menu.addAction('Quit',self.quit)
         self.tray.setContextMenu(menu);self.tray.activated.connect(lambda why:self.bring_back() if why in (QSystemTrayIcon.ActivationReason.Trigger,QSystemTrayIcon.ActivationReason.DoubleClick) else None)
         self.tray.messageClicked.connect(self.bring_back);self.tray.show()
 
@@ -440,7 +441,8 @@ class Window(QWidget):
             order='left to right as it should look'
             if lamp.config.clockwise!=(layout=='top'):out.reverse()          # its first section is at the right
         else:order="in the light's own order"
-        return f'{name} at {x["address"]}: {came}; {order}.',out
+        at=f' at {x["address"]}' if x['name'] else ''
+        return f'{name}{at}: {came}; {order}.',out
 
     def show_sent(self,lamps):
         for i,(words,strip) in enumerate(self.sends):
@@ -460,8 +462,16 @@ class Window(QWidget):
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
+    def quit(self):
+        """End Dreamview, whatever closing the window is set to do."""
+        self.quitting=True;self.close()
+
     def closeEvent(self,event):
         if self.later.isActive():self.save()          # a change made just before closing
+        if not self.quitting and self.close_to_tray.isChecked() and self.tray is not None and self.tray.isVisible():
+            event.ignore();self.keep_secret();self.hide()
+            if not self.told:self.told=True;self.tray.showMessage('Dreamview is still running','Right-click its icon next to the clock to quit.',self.tray.icon())
+            return
         self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();self.pc.stop();super().closeEvent(event)
         if self.tray is not None:self.tray.hide()
         self.closed.emit()
@@ -486,12 +496,14 @@ def main(smoke=False,minimized=False):
         if minimized or bell.ring():return 0
         QMessageBox.information(None,'Dreamview','Dreamview is already open.');return 1
     window=Window(data);window.doorbell=bell;window.closed.connect(lambda:app.exit(0));tray=QSystemTrayIcon.isSystemTrayAvailable()
-    if tray:window.use_tray()
+    if tray:
+        window.use_tray();app.setQuitOnLastWindowClosed(False)          # closed, above, ends the program
+        app.commitDataRequest.connect(lambda _:setattr(window,'quitting',True))          # signing out or shutting down must not be held up
     if not minimized:window.show()
     elif not tray:window.showMinimized()          # with a tray the window stays hidden until it is asked for
     if smoke:
         if app.windowIcon().isNull():return 3
-        QTimer.singleShot(int(os.environ.get('DREAMVIEW_SMOKE_MS') or 1500),window.close)
+        QTimer.singleShot(int(os.environ.get('DREAMVIEW_SMOKE_MS') or 1500),window.quit)
     else:
         updates.tidy(data)
         if updates.packaged():

@@ -4,7 +4,7 @@ A small Windows app that makes Govee lights follow the game on screen, and pulse
 It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.7.1.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
+> **Status: 0.8.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
@@ -21,8 +21,8 @@ server's host to `127.0.0.1` so that only this PC can reach it.
 
 **Start with Windows:** on at first, and it opens in the tray, next to the clock. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
 
-**Tray:** minimizing Dreamview hides it in the tray, where it keeps running. Click its icon to open it, right-click for lights on or off and Quit.
-Closing the window ends Dreamview.
+**Tray:** minimizing or closing Dreamview hides it in the tray, where it keeps running. Click its icon to open it, right-click for lights on or off and Quit.
+To make the X button end Dreamview instead, switch that off at the bottom of the window.
 
 **A light shows the wrong color:** *What each light is being sent* shows the colors going to every light and which screen edge they come from. If those look right
 and the light does not, the cause is the light or the network, not the screen.

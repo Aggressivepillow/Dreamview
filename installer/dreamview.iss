@@ -75,7 +75,7 @@ begin
     end;
     if Quiet then
       Exit;
-  until MsgBox('Dreamview is open. Close it, then press Retry.', mbError, MB_RETRYCANCEL) = IDCANCEL;
+  until MsgBox('Dreamview is open. Right-click its icon next to the clock, choose Quit, then press Retry.', mbError, MB_RETRYCANCEL) = IDCANCEL;
 end;
 
 function InitializeSetup: Boolean;
