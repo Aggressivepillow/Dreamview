@@ -185,7 +185,8 @@ class Windowed(unittest.TestCase):
 
     def test_check_for_updates_is_in_sight_without_scrolling(self):
         w=self.w;w.resize(720,500);w.show();APP.processEvents();self.assertTrue(w.update_note.isHidden())
-        at=w.seek_update.mapTo(w,w.seek_update.rect().bottomRight());self.assertTrue(w.rect().contains(at));self.assertFalse(w.seek_update.visibleRegion().isEmpty())
+        at=w.seek_update.mapTo(w,w.seek_update.rect().bottomRight());page=w.seek_update.parentWidget();seen=f'button {at}, window {w.size()}, page {page.size()}, needs {page.minimumSizeHint()}'
+        self.assertTrue(w.rect().contains(at),seen);self.assertFalse(w.seek_update.visibleRegion().isEmpty(),seen)
         w.looked(None,'');self.assertTrue(w.update_note.isVisible());self.assertFalse(w.update_note.visibleRegion().isEmpty())
 
     def test_shows_what_each_light_is_sent_and_where_from(self):
