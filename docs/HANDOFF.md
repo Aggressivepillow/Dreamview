@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.6.1. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.7.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -17,6 +17,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/effects.py` | What an unlinked light shows by itself |
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
 | `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light |
+| `dreamview/openrgb.py` | PC lights through OpenRGB's SDK server: flash on a warning, then restore |
 | `dreamview/startup.py` | Starting with Windows, and asking the Dreamview that is already open to show its window |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
 | `installer/` | Inno Setup script (per user, no administrator) and its CI check |
@@ -38,6 +39,8 @@ line names the window in the way.
 
 **Top light purple in dark scenes (reported on 0.6.0):** likely a faint tint, strengthened by the color boost, which an LED shows as purple.
 0.6.1 fades near-black to off. Not confirmed on the light: if it stays purple on a fully black screen, the cause is something else.
+
+**OpenRGB (0.7.0):** checked against a real OpenRGB server with a virtual device in CI (`.github/workflows/openrgb.yml`), not the owner's hardware.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
