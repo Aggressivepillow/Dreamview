@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import grpc
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QWidget,QApplication
 
 from dreamview import game_telemetry as t
 from dreamview import passphrase_store,settings,startup,updates
@@ -186,6 +186,7 @@ class Windowed(unittest.TestCase):
     def test_check_for_updates_is_in_sight_without_scrolling(self):
         w=self.w;w.resize(720,500);w.show();APP.processEvents();self.assertTrue(w.update_note.isHidden())
         at=w.seek_update.mapTo(w,w.seek_update.rect().bottomRight());page=w.seek_update.parentWidget();seen=f'button {at}, window {w.size()}, page {page.size()}, needs {page.minimumSizeHint()}'
+        seen+=' font '+w.font().family()+' '+APP.platformName()+' wide: '+str(sorted(((q.minimumSizeHint().width(),type(q).__name__,str(getattr(q,'text',lambda:'')())[:60]) for q in w.findChildren(QWidget)),reverse=True)[:12])
         self.assertTrue(w.rect().contains(at),seen);self.assertFalse(w.seek_update.visibleRegion().isEmpty(),seen)
         w.looked(None,'');self.assertTrue(w.update_note.isVisible());self.assertFalse(w.update_note.visibleRegion().isEmpty())
 
