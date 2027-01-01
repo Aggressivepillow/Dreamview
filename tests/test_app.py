@@ -224,8 +224,24 @@ class Windowed(unittest.TestCase):
         self.assertEqual(done,[((0,64,204),False)]);done.clear()
         with patch.object(w.pc,'test',lambda *a:done.append(a)):w.pc_test.click()
         self.assertEqual(done,[(w.brightness.value(),False)])
-        with patch.object(w.pc,'listening',lambda:False):w.tick();self.assertIn('not listening',w.pc_note.text())
-        with patch.object(w.pc,'listening',lambda:True):w.tick();self.assertIn('ClosedRGB is listening.',w.pc_note.text())
+        with patch.object(w.pc,'listening',lambda:False):w.tick();self.assertIn('not installed',w.pc_note.text());self.assertEqual(w.add_engine.text(),'Add PC lights')
+        with patch.object(w.pc,'listening',lambda:True):w.tick();self.assertIn('engine is listening.',w.pc_note.text())
+
+    def test_the_pc_engine_is_fetched_started_and_opened(self):
+        done=[]
+        class Engine:
+            WINDOW='w.exe';folder=None
+            def installed(self):return self.folder
+            def fetch(self,data,**kw):return data/'install.bat'
+            def start(self,path):done.append(path.name)
+        w=Window(self.dir,sync=FakeSync,watch=FakeWatch,find=lambda:[],engine=Engine());self.addCleanup(w.close);self.assertFalse(w.pc_form.isRowVisible(w.open_engine))
+        def wait():
+            end=time.monotonic()+5
+            while w.fetching and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
+        w.add_engine.click();wait();self.assertEqual(done,['install.bat']);self.assertIn('black window',w.engine_note.text())
+        w.engine.folder=self.dir;w.tick();self.assertTrue(w.pc_form.isRowVisible(w.open_engine));w.open_engine.click();self.assertEqual(done[-1],'w.exe')
+        def refuse(data,**kw):raise updates.UpdateError('Not published yet.')
+        w.engine.fetch=refuse;w.add_engine.click();wait();self.assertEqual((w.engine_note.text(),len(done)),('Not published yet.',2))
 
     def test_check_for_updates_is_in_sight_without_scrolling(self):
         w=self.w;page=w.seek_update.parentWidget();w.resize(max(720,page.minimumSizeHint().width()+20),500)     # offscreen Windows has a very wide stand-in font; test_windows.py checks real widths

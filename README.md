@@ -23,10 +23,11 @@ whole ship, not the hull alone, and does not say which colors its own screen wou
 screen it drains from the top down, a strip from right to left. Dreamview shows the numbers it
 is receiving under the passphrase.
 
-**PC lights:** through [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) 1.1.0 or newer, with saved startup lighting. They follow the colors
-of your game and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then yellow and red). Each has its own
-switch, and your ClosedRGB lighting returns afterwards.
-
+**PC lights:** press **Add PC lights** in Dreamview. This installs the PC engine, [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) (free
+software under the GPL, with its own license), which asks for administrator rights. Save your startup lighting in **Open PC lighting settings**. The
+lights then follow the colors of your game and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then
+yellow and red). Each has its own switch. Removing Dreamview leaves the engine installed; its `uninstall.bat` is in
+`%LOCALAPPDATA%\Dreamview\pc-engine\files`.
 
 **Start with Windows:** on at first, and it opens in the tray, next to the clock. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
 

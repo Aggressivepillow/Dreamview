@@ -4,7 +4,8 @@ Read `docs/HANDOFF.md` first and update it in the same pull request. One branch 
 
 - **Network:** only private IPv4 addresses for lights, `127.0.0.1:2942` for the game. PC lights go through shared memory
   to ClosedRGB (`pc_link.py`), not a network. Listen only in `govee_lan.find`, after a click.
-  The one use of the internet is `updates.py`: GitHub's releases of this repository, installed only after a click and only when the SHA-256 matches.
+  The only use of the internet is GitHub's releases of this repository (`updates.py`) and of ClosedRGB, the PC engine (`pc_engine.py`):
+  only after a click and only when the SHA-256 matches.
 - **The game:** read only, through CIG's official telemetry. No game memory, injection, key presses or game actions.
 - **The screen:** only the shrunk picture leaves the graphics card. Never save, send or log it.
 - **The passphrase:** only DPAPI-encrypted (`passphrase_store.py`); never in settings, logs or messages.
