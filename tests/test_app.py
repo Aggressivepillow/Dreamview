@@ -183,6 +183,11 @@ class Windowed(unittest.TestCase):
             w.pc_lights.click();w.apply();self.assertIn('off',done);done.clear();w.warned();w.pc_test.click();self.assertEqual(done,['test'])
         self.assertFalse(settings.load(self.dir)['pc_lights']);w.tick();self.assertIn('SDK Server',w.pc_note.text());w.close();self.assertFalse(w.pc.thread.is_alive())
 
+    def test_check_for_updates_is_in_sight_without_scrolling(self):
+        w=self.w;w.resize(720,500);w.show();APP.processEvents();self.assertTrue(w.update_note.isHidden())
+        at=w.seek_update.mapTo(w,w.seek_update.rect().bottomRight());self.assertTrue(w.rect().contains(at));self.assertFalse(w.seek_update.visibleRegion().isEmpty())
+        w.looked(None,'');self.assertTrue(w.update_note.isVisible());self.assertFalse(w.update_note.visibleRegion().isEmpty())
+
     def test_adding_by_address(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()
         self.assertEqual(len(FakeSync.made[-1].configs),1);w.address.setText('192.168.1.8');w.apply();self.assertEqual(len(FakeSync.made[-1].configs),2)

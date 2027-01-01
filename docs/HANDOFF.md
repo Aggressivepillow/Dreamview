@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.7.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.7.1. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).

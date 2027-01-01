@@ -23,6 +23,8 @@ QPushButton:hover{border-color:#b79be6;} QPushButton:focus,QComboBox:focus,QLine
 QPushButton#main{background:#7c5fb8;border-color:#9a7dd6;font-weight:600;padding:9px 22px;} QPushButton#main:checked{background:#393841;border-color:#514f5c;}
 QPushButton:disabled,QComboBox:disabled,QSpinBox:disabled{color:#77747f;}
 QScrollArea{border:none;}
+QScrollBar:vertical{background:#232327;width:14px;margin:0;} QScrollBar::handle:vertical{background:#6a6678;border-radius:5px;min-height:40px;margin:2px;}
+QScrollBar::handle:vertical:hover{background:#a98be0;} QScrollBar::add-line:vertical,QScrollBar::sub-line:vertical{height:0;} QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical{background:none;}
 QCheckBox::indicator{width:16px;height:16px;border:1px solid #8f8aa0;border-radius:4px;background:#232327;} QCheckBox::indicator:checked{background:#a98be0;border-color:#cdb8f0;}
 QCheckBox::indicator:focus{border:2px solid #cdb8f0;} QCheckBox:disabled{color:#77747f;} QCheckBox::indicator:disabled{border-color:#514f5c;background:#393841;}
 QSlider::groove:horizontal{height:6px;border-radius:3px;background:#514f5c;} QSlider::sub-page:horizontal{height:6px;border-radius:3px;background:#a98be0;}
@@ -94,8 +96,10 @@ class Window(QWidget):
         outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);area=QScrollArea();area.setWidgetResizable(True);outer.addWidget(area)
         page=QWidget();area.setWidget(page);self.column=QVBoxLayout(page);self.column.setContentsMargins(22,18,22,22);self.column.setSpacing(14)
         top=QHBoxLayout();title=QLabel('Dreamview');title.setObjectName('title');top.addWidget(title);top.addWidget(self.note(VERSION));top.addStretch(1)
+        self.seek_update=QPushButton('Check for updates');top.addWidget(self.seek_update)
         self.power=QPushButton();self.power.setObjectName('main');self.power.setCheckable(True);top.addWidget(self.power);self.column.addLayout(top)
         self.offer=QPushButton();self.offer.setObjectName('main');self.offer.hide();self.column.addWidget(self.offer)
+        self.update_note=self.note();self.update_note.hide();self.column.addWidget(self.update_note)          # shown once it has looked
         self.status=self.note();self.column.addWidget(self.status);self.preview=Preview();self.column.addWidget(self.preview)
 
         form=self.card('Your lights');self.seek=QPushButton('Find my lights');form.addRow(self.seek)
@@ -142,8 +146,7 @@ class Window(QWidget):
         self.pc_test=QPushButton('Test PC lights for 3 seconds');form.addRow(self.pc_test);self.pc_note=self.note(PC_HELP);form.addRow(self.pc_note)
 
         form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, in the tray');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
-        self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
-        self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens and twice a day.');form.addRow(self.update_note);self.column.addStretch(1)
+        form.addRow(self.note('Dreamview also looks for a new version by itself when it opens and twice a day.'));self.column.addStretch(1)
         for widget in (*self.findChildren(QComboBox),self.segments,self.brightness,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
 
     def swatch(self,name):
@@ -336,12 +339,12 @@ class Window(QWidget):
 
     def look_for_update(self):
         if self.updating:return
-        self.seek_update.setEnabled(False);self.update_note.setText('Looking...');self.updates.later(self.updates.look,self.answers.looked.emit)
+        self.seek_update.setEnabled(False);self.update_note.setText('Looking...');self.update_note.show();self.updates.later(self.updates.look,self.answers.looked.emit)
 
     def looked(self,update,problem):
         if update and update!=self.update_ready and self.tray is not None and not self.isVisible():
             self.tray.showMessage(f'Dreamview {update.version} is ready','Click here, then press Update.',self.tray.icon())
-        self.seek_update.setEnabled(True);self.update_ready=update
+        self.seek_update.setEnabled(True);self.update_ready=update;self.update_note.show()
         self.update_note.setText(problem or (f'Version {update.version} is ready.' if update else 'Version '+VERSION+' is the newest.'))
         self.offer.setVisible(update is not None)
         if update:self.offer.setText(f'Update to {update.version}')

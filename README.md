@@ -4,7 +4,7 @@ A small Windows app that makes Govee lights follow the game on screen, and pulse
 It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.7.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
+> **Status: 0.7.1.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
