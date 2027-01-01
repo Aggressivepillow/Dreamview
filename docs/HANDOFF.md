@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.3.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.4.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -14,6 +14,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/govee_lan.py` | Messages to the light, and finding lights |
 | `dreamview/screen_capture.py` | Desktop Duplication and Direct3D through ctypes; is a game filling the screen |
 | `dreamview/screen_colors.py` | Which pixels belong to which section; the red pulse |
+| `dreamview/effects.py` | What an unlinked light shows by itself |
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
 | `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
@@ -31,5 +32,6 @@ same time.
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
 
-**Next step:** the owner installs 0.3.0 and tests each of the three lights. A real update from one release to the next has not happened yet.
+**Next step:** the owner tests each of the three lights, and updates from 0.3.0 to 0.4.0, the first real update. 0.4.0 lets any light be unlinked, asked for the
+one under the desk.
 The installer is not code signed.

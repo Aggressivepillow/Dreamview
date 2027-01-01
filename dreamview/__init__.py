@@ -1,2 +1,2 @@
 """Dreamview: Govee lights that follow the game on screen, without Govee's software."""
-VERSION='0.3.0'
+VERSION='0.4.0'

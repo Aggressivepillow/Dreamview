@@ -7,7 +7,7 @@ import threading
 import time
 from dataclasses import dataclass
 
-from . import govee_lan
+from . import effects,govee_lan
 from . import screen_colors as colors
 
 FPS=20
@@ -36,6 +36,10 @@ class Config:
     streams:bool=True
     brightness:int=80
     steady:bool=False
+    effect:str=''               # '' is linked: the game decides. Otherwise one of effects.EFFECTS, and the game changes nothing.
+    color:tuple=(255,255,255)
+    color2:tuple=(255,255,255)
+    speed:int=30
 
 
 def windows_screen(at):
@@ -84,7 +88,7 @@ class Sync:
         self.route=colors.path(config.layout,config.corner,config.clockwise);self.places=None;self.shape=None
         self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.on=False;self.due=[];self.ready=0.0
         self.shown=None;self.sent=None;self.sent_at=0.0;self.warned=self.began=None;self.test_until=0.0
-        self.status='Starting.';self.problem='';self.next=0.0;self.failed=False
+        self.status='Starting.';self.problem='';self.next=0.0;self.failed=self.streaming=False
 
     def warn(self):self.warned=self.clock()
 
@@ -99,29 +103,37 @@ class Sync:
     def step(self,now):
         """One frame. Returns how long to wait for the next."""
         begun=self.clock();c=self.config;testing=now<self.test_until;warned=self.warned
-        alarm=c.missile and warned is not None and now-warned<HOLD
+        alarm=c.missile and not c.effect and warned is not None and now-warned<HOLD
         if not alarm:self.began=None
         elif self.began is None:self.began=now
         if self.looked is None or now-self.looked>=LOOK:
-            self.looked=now;self.game=c.match and (not c.games_only or self.filled(c.screen))
+            self.looked=now;self.game=c.match and not c.effect and (not c.games_only or self.filled(c.screen))
         if not self.game:self.drop_screen()
-        if not (alarm or testing or self.game):
+        if not (alarm or testing or self.game or c.effect):
             self.status='Waiting for a game that fills the screen.' if c.match else 'Waiting for a missile warning.'
             if self.on:self.let_go()
             return IDLE
+        streams=c.streams and (testing or c.effect!='static')        # one still color needs no stream, and stays when Dreamview closes
         try:
+            if self.on and self.streaming!=streams:self.let_go()
             if alarm:wanted=[colors.alarm(now-self.began,c.steady)]*c.segments;self.shown=wanted;self.status='Missile warning.'
             elif testing:wanted=self.pattern();self.shown=wanted;self.status='Test: left red, right blue.' if len(self.route)==1 else 'Test: left red, top green, right blue, bottom white.'
+            elif c.effect:wanted=self.own(now);self.shown=wanted;self.status='Unlinked: '+effects.EFFECTS[c.effect].lower()+'.'
             else:
                 wanted=self.seen(now)
                 if wanted is None:
                     if self.problem and self.on:self.let_go()       # don't leave the last colours standing
                     return IDLE if self.problem else 1/FPS
                 wanted=self.shown=colors.glide(self.shown,wanted,GLIDE);self.status='Matching the screen.'
-            if not self.on:self.take(now)
+            if not self.on:self.take(now,streams)
             self.show(colors.finished(wanted,c.brightness),now)
         except OSError as exc:self.status='Could not send to the lights ('+type(exc).__name__+'). Check the address and your network.';return RETRY
+        if c.effect=='static' and not testing:return IDLE
         return max(0.001,1/FPS-(self.clock()-begun))
+
+    def own(self,now):
+        c=self.config;count=c.segments if c.streams else 1
+        return effects.shown(c.effect,count,now,c.color,c.color2,c.speed)
 
     def pattern(self):
         w,h=self.shape or (160,68)
@@ -143,25 +155,26 @@ class Sync:
         if self.shape!=(w,h) or self.places is None:self.shape=(w,h);self.places=colors.zones(self.route,self.config.segments,w,h)
         return colors.averages(data,self.places)
 
-    def take(self,now):
+    def take(self,now,streams):
         """Switch the light on and into streaming. Commands sent back to back get lost, and so does a single start at times."""
-        self.on=True;self.sent=None;self.light.send(govee_lan.turn(True))
-        self.due=[(now+0.2,govee_lan.stream(True)),(now+0.7,govee_lan.stream(True))] if self.config.streams else []
-        self.ready=now+(0.25 if self.config.streams else 0.2)
+        self.on=True;self.streaming=streams;self.sent=None;self.light.send(govee_lan.turn(True))
+        self.due=[(now+0.2,govee_lan.stream(True)),(now+0.7,govee_lan.stream(True))] if streams else []
+        self.ready=now+(0.25 if streams else 0.2)
 
     def show(self,wanted,now):
         while self.due and self.due[0][0]<=now:self.light.send(self.due.pop(0)[1])
         if now<self.ready:return
-        if not self.config.streams:
+        if not self.streaming:
             one=tuple(round(sum(c[i] for c in wanted)/len(wanted)) for i in range(3))
             if (one!=self.sent or now-self.sent_at>=2) and now-self.sent_at>=1/WHOLE_FPS:self.light.send(govee_lan.whole(one));self.sent=one;self.sent_at=now
         elif wanted!=self.sent or now-self.sent_at>=REPEAT:self.light.send(govee_lan.frame(wanted));self.sent=wanted;self.sent_at=now
 
     def let_go(self):
-        """Give the light back to its own colours."""
+        """Give the light back to its own colours. An unlinked still color is left on."""
         if not self.on:return
         self.on=False;self.shown=None;self.due=[]
-        self.light.send(govee_lan.stream(False) if self.config.streams else govee_lan.whole(RESTING))
+        if self.streaming:self.light.send(govee_lan.stream(False))
+        elif self.config.effect!='static':self.light.send(govee_lan.whole(RESTING))
 
     def drop_screen(self):
         if self.screen is not None:self.screen.close();self.screen=None

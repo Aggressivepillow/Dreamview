@@ -4,7 +4,7 @@ A small Windows app that makes Govee lights follow the game on screen, and pulse
 It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.3.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
+> **Status: 0.4.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
@@ -20,6 +20,8 @@ Govee or Cloud Imperium Games.
 
 ## How it works
 
+- **Linked or unlinked:** a linked light follows the game. An unlinked one shows its own color or a slow animation, and neither the game nor a
+  missile warning changes it. One still color stays on after Dreamview closes; animations need it open.
 - **Screen colors:** Windows' Desktop Duplication gives the picture on the graphics card, the card shrinks it, and about 80 pixels across are
   read 20 times a second. Nothing goes inside the game and no picture is saved or sent. It stops when no game fills the screen.
 - **Missile warning:** CIG's official local telemetry, read only. The game sends one "incoming missile" light. It does not say whether that
