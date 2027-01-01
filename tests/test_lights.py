@@ -4,6 +4,7 @@ import json
 import time
 import unittest
 
+from dreamview import effects as e
 from dreamview import govee_lan as g
 from dreamview import screen_colors as c
 from dreamview.light_sync import HOLD,IDLE,Config,Rig,Sync
@@ -72,12 +73,30 @@ class Places(unittest.TestCase):
         red,blue=c.SIDE_COLORS['left'],c.SIDE_COLORS['right'];self.assertEqual(c.pattern(c.path('top','top left',True),4,w,h),[red,red,blue,blue])
         self.assertEqual(c.pattern(c.path('bottom','top left',True),4,w,h),[blue,blue,red,red])
 
+    def test_effects(self):
+        red,blue=(255,0,0),(0,0,255);at=lambda effect,t,n=8:e.shown(effect,n,t,red,blue,100);half=e.FASTEST/2
+        self.assertEqual(at('static',3),[red]*8);self.assertEqual(at('fade',0),[red]*8);self.assertAlmostEqual(at('fade',half)[0][2],255);self.assertAlmostEqual(at('breathe',half)[0][0],25.5)
+        self.assertAlmostEqual(at('flow',half)[4][0],255);self.assertEqual(len(set(at('rainbow',0))),8);self.assertEqual((e.period(1),e.period(100)),(20,2))
+        for effect in e.EFFECTS:
+            for i in range(50):
+                for color in at(effect,i*0.13,3):self.assertTrue(all(-1e-6<=v<=255+1e-6 for v in color))
+
     def test_every_section_has_pixels(self):
         for n in (1,6,10,75):self.assertTrue(all(c.zones(c.path('around','top left',True),n,80,33)))
 
     def test_red_pulse_stays_under_three_flashes_a_second(self):
         levels=[c.alarm(i/200)[0] for i in range(2000)];peaks=sum(a<b>=d for a,b,d in zip(levels,levels[1:],levels[2:]))
         self.assertEqual(levels[0],255);self.assertLessEqual(peaks/10,2);self.assertEqual({c.alarm(i/50,True) for i in range(50)},{(255,0,0)})
+
+
+class Games(unittest.TestCase):
+    def test_what_counts_as_a_game(self):
+        from dreamview.screen_capture import Rect,judge
+        screen=Rect(0,0,5120,2160);game=(Rect(0,0,5120,2160),'waApplication Window','World of Warcraft',7);desktop=(Rect(0,0,5120,2160),'Progman','Program Manager',1)
+        chat=(Rect(100,100,1300,900),'Chrome_WidgetWin_1','Chat',8);browser=(Rect(-8,-8,5128,2120),'Chrome_WidgetWin_1','Browser',9);short=(Rect(0,0,5120,2159),'x','Game',7)
+        for found in ([game,desktop],[chat,game],[short,desktop],[(Rect(0,0,5000,2000),'Qt','Dreamview',5),game]):self.assertEqual(judge(screen,found,5),(True,''))
+        for found in ([desktop],[chat,desktop],[browser,game],[(Rect(5120,0,7680,1440),'x','Other screen',7),desktop]):self.assertFalse(judge(screen,found,5)[0])
+        self.assertIn('Browser (5136 x 2128 on a 5120 x 2160 screen)',judge(screen,[browser],5)[1])
 
 
 class FakeLight:
@@ -102,7 +121,7 @@ class Steps(unittest.TestCase):
         def screen(_):
             if not left:raise OSError('none')
             return left.pop(0)
-        return Sync(Config('192.168.1.9',segments=4,**kw),light=FakeLight,screen=screen,filled=lambda _:self.full,clock=lambda:self.now)
+        return Sync(Config('192.168.1.9',segments=4,**kw),light=FakeLight,screen=screen,filled=lambda _:(self.full,''),clock=lambda:self.now)
 
     def go(self,sync,seconds):
         for _ in range(round(seconds*20)):sync.step(self.now);self.now+=0.05
@@ -135,17 +154,29 @@ class Steps(unittest.TestCase):
         s=self.make(streams=False);self.go(s,2);kinds=[json.loads(m)['msg']['cmd'] for m in s.light.sent];self.assertNotIn('razer',kinds)
         self.assertLessEqual(kinds.count('colorwc'),9);self.full=False;self.go(s,1.1);self.assertEqual(s.light.sent[-1],g.whole((255,190,120)))
 
+    def test_an_unlinked_still_color_ignores_the_game_and_stays(self):
+        s=self.make(effect='static',color=(10,20,30),brightness=100);self.go(s,1);s.warn();self.go(s,5);sent=s.light.sent
+        self.assertEqual(sent[:2],[g.turn(True),g.whole((10,20,30))]);self.assertLessEqual(len(sent),6);self.assertEqual({body(m)['cmd'] for m in sent},{'turn','colorwc'})
+        self.assertIsNone(s.screen);self.assertEqual(s.status,'Unlinked: one color.')
+        s.test();self.go(s,2);self.assertIn(g.stream(True),sent);self.go(s,7);self.assertIn(g.stream(False),sent);self.assertEqual(sent[-1],g.whole((10,20,30)))
+        count=len(sent);s.let_go();self.assertEqual(len(sent),count)
+
+    def test_an_unlinked_animation_moves_without_a_game(self):
+        s=self.make(filled=False,effect='rainbow',speed=100);self.go(s,2);frames={m for m in s.light.sent if b'razer' in m};self.assertGreater(len(frames),20)
+        before=s.shown;s.warn();s.step(self.now);self.assertNotEqual(s.shown,[(255,0,0)]*4);self.assertNotEqual(before,s.shown);s.let_go();self.assertEqual(s.light.sent[-1],g.stream(False))
+        s=self.make(filled=False,effect='breathe',streams=False);self.go(s,2);self.assertEqual({body(m)['cmd'] for m in s.light.sent},{'turn','colorwc'})
+
     def test_no_network_is_said_and_tried_again(self):
         s=self.make();s.light.fail=True;s.step(self.now);self.assertIn('Could not send',s.status);s.light.fail=False;self.now+=3;self.go(s,1);self.assertEqual(s.status,'Matching the screen.')
 
     def test_thread_ends_and_frees_the_light(self):
-        r=Rig([Config('192.168.1.8',segments=4),Config('192.168.1.9',segments=4)],light=FakeLight,screen=lambda _:FakeScreen(),filled=lambda _:True);r.start()
+        r=Rig([Config('192.168.1.8',segments=4),Config('192.168.1.9',segments=4)],light=FakeLight,screen=lambda _:FakeScreen(),filled=lambda _:(True,''));r.start()
         time.sleep(0.5);r.stop();self.assertTrue(r.ended())
         for lamp in r.lamps:self.assertIn(g.stream(True),lamp.light.sent);self.assertEqual(lamp.light.sent[-1],g.stream(False))
 
 
 class Together(unittest.TestCase):
-    def make(self,*places,filled=lambda at:True):
+    def make(self,*places,filled=lambda at:(True,'')):
         self.now=100.0;self.made=[]
         def screen(at):
             s=FakeScreen();s.at=at;s.taken=0;whole=s.picture
@@ -165,7 +196,7 @@ class Together(unittest.TestCase):
         self.assertEqual({x.status for x in r.lamps},{'Matching the screen.'})
 
     def test_only_the_screen_with_the_game(self):
-        r=self.make((0,0),(0,-1080),filled=lambda at:at==(0,0));self.go(r,1);self.assertEqual([x.on for x in r.lamps],[True,False])
+        r=self.make((0,0),(0,-1080),filled=lambda at:(at==(0,0),''));self.go(r,1);self.assertEqual([x.on for x in r.lamps],[True,False])
         r.warn();self.go(r,0.4);self.assertTrue(all(x.on for x in r.lamps));self.assertEqual(r.lamps[0].began,r.lamps[1].began)
 
     def test_one_failing_light_leaves_the_rest(self):
@@ -174,7 +205,7 @@ class Together(unittest.TestCase):
         r.lamps[1].show=broken;self.go(r,1);self.assertIn('Could not send',r.lamps[0].status);self.assertIn('Stopped',r.lamps[1].status);self.assertEqual(r.lamps[2].status,'Matching the screen.')
 
     def test_the_test_is_for_one_light(self):
-        r=self.make((0,0),(0,0),filled=lambda at:False);r.test('192.168.1.2');self.go(r,1);self.assertEqual([x.on for x in r.lamps],[False,True])
+        r=self.make((0,0),(0,0),filled=lambda at:(False,''));r.test('192.168.1.2');self.go(r,1);self.assertEqual([x.on for x in r.lamps],[False,True])
 
 
 if __name__=='__main__':unittest.main()

@@ -12,7 +12,9 @@ WIDE=80                  # the shrunk picture is at most this wide
 BGRA=87                  # DXGI_FORMAT_B8G8R8A8_UNORM
 NO_NEW_PICTURE=0x887A0027
 LOST=0x887A0026          # the game changed the display mode, or the lock screen came up
-DESKTOP=('Progman','WorkerW')
+DESKTOP=('Progman','WorkerW','Shell_TrayWnd','Shell_SecondaryTrayWnd')
+UNLIKE_A_GAME=0x80000|0x8000000|0x80|0x20          # layered, never active, tool window, click-through: overlays
+SLACK=4                  # some games stop a pixel short of the edge in windowed full screen
 
 
 class CaptureError(OSError):pass
@@ -162,19 +164,41 @@ class Screen:
         for name in ('copy','ctx','dev'):release(getattr(self,name,None));setattr(self,name,None)
 
 
-def filled(left,top):
-    """True when one program covers that whole screen, taskbar included: a game, not the desktop or an ordinary window."""
-    if os.name!='nt':return False
-    user=ctypes.WinDLL('user32')
-    user.MonitorFromPoint.argtypes=[Point,c_uint32];user.MonitorFromPoint.restype=c_void_p
-    user.GetMonitorInfoW.argtypes=[c_void_p,c_void_p];user.WindowFromPoint.argtypes=[Point];user.WindowFromPoint.restype=c_void_p
-    user.GetAncestor.argtypes=[c_void_p,c_uint32];user.GetAncestor.restype=c_void_p
-    user.GetWindowRect.argtypes=[c_void_p,c_void_p];user.GetClassNameW.argtypes=[c_void_p,ctypes.c_wchar_p,c_int32]
+def windows():
+    """[(Rect, class name, title, process)] of the ordinary windows, front to back. Overlays, tool windows and hidden ones are left out."""
+    user=ctypes.WinDLL('user32');dwm=ctypes.WinDLL('dwmapi');out=[];visit=ctypes.WINFUNCTYPE(c_int32,c_void_p,c_void_p)
+    user.EnumWindows.argtypes=[visit,c_void_p]
+    for name in ('IsWindowVisible','IsIconic'):getattr(user,name).argtypes=[c_void_p]
+    user.GetWindowLongW.argtypes=[c_void_p,c_int32];user.GetWindowRect.argtypes=[c_void_p,c_void_p];user.GetWindowThreadProcessId.argtypes=[c_void_p,c_void_p]
+    for name in ('GetClassNameW','GetWindowTextW'):getattr(user,name).argtypes=[c_void_p,ctypes.c_wchar_p,c_int32]
+    dwm.DwmGetWindowAttribute.argtypes=[c_void_p,c_uint32,c_void_p,c_uint32]
+    def one(window,_):
+        if not user.IsWindowVisible(window) or user.IsIconic(window) or user.GetWindowLongW(window,-20)&UNLIKE_A_GAME:return 1
+        cloaked=c_uint32()
+        if dwm.DwmGetWindowAttribute(window,14,byref(cloaked),4)==0 and cloaked.value:return 1        # on another desktop, or a sleeping store app
+        at=Rect();kind,title=ctypes.create_unicode_buffer(64),ctypes.create_unicode_buffer(80);process=c_uint32()
+        if user.GetWindowRect(window,byref(at)):
+            user.GetClassNameW(window,kind,64);user.GetWindowTextW(window,title,80);user.GetWindowThreadProcessId(window,byref(process))
+            out.append((at,kind.value,title.value,process.value))
+        return 1
+    user.EnumWindows(visit(one),None);return out
+
+
+def judge(screen,found,own=0):
+    """(whether a game fills the screen, what is there instead). Small windows in front of the game do not matter, a big one does."""
+    wide,high=screen.right-screen.left,screen.bottom-screen.top
+    for at,kind,title,process in found:
+        if kind in DESKTOP or process==own:continue
+        if at.left<=screen.left+SLACK and at.top<=screen.top+SLACK and at.right>=screen.right-SLACK and at.bottom>=screen.bottom-SLACK:return True,''
+        w,h=min(at.right,screen.right)-max(at.left,screen.left),min(at.bottom,screen.bottom)-max(at.top,screen.top)
+        if w>0 and h>0 and w*h>wide*high/2:return False,f'In front: {title or kind} ({at.right-at.left} x {at.bottom-at.top} on a {wide} x {high} screen).'
+    return False,f'Only the desktop or small windows are on that {wide} x {high} screen.'
+
+
+def filled(left,top,own=None):
+    """judge() for the screen at that place: a game in full screen, or in a window without borders that covers the taskbar too."""
+    if os.name!='nt':return False,''
+    user=ctypes.WinDLL('user32');user.MonitorFromPoint.argtypes=[Point,c_uint32];user.MonitorFromPoint.restype=c_void_p;user.GetMonitorInfoW.argtypes=[c_void_p,c_void_p]
     info=(c_uint32*10)();info[0]=40           # MONITORINFO: size, monitor, work area, flags
-    if not user.GetMonitorInfoW(user.MonitorFromPoint(Point(left,top),2),info):return False
-    screen=Rect.from_buffer(info,4)
-    window=user.GetAncestor(user.WindowFromPoint(Point((screen.left+screen.right)//2,(screen.top+screen.bottom)//2)),2)
-    at=Rect();name=ctypes.create_unicode_buffer(64)
-    if not window or not user.GetWindowRect(window,byref(at)):return False
-    user.GetClassNameW(window,name,64)
-    return name.value not in DESKTOP and at.left<=screen.left and at.top<=screen.top and at.right>=screen.right and at.bottom>=screen.bottom
+    if not user.GetMonitorInfoW(user.MonitorFromPoint(Point(left,top),2),info):return False,''
+    return judge(Rect.from_buffer(info,4),windows(),os.getpid() if own is None else own)

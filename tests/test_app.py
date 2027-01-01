@@ -62,7 +62,7 @@ class Saved(unittest.TestCase):
     def test_round_trip_and_damage(self):
         with tempfile.TemporaryDirectory() as d:
             settings.save(d,dict(settings.DEFAULTS,lights=[dict(settings.LIGHT,address='192.168.1.9',segments=20)]));self.assertEqual(settings.load(d)['lights'][0]['segments'],20)
-            for raw in ('{','[]','{"lights":[1,{"address":"8.8.8.8"},{}]}','{"lights":5}','{"segments":true,"address":"8.8.8.8","layout":"x","brightness":900}','['*9000):
+            for raw in ('{','[]','{"lights":[1,{"address":"8.8.8.8"},{}]}','{"lights":5}','{"lights":[{"color":"red","effect":"x"}]}','{"segments":true,"address":"8.8.8.8","layout":"x","brightness":900}','['*9000):
                 (Path(d)/settings.FILE).write_text(raw);self.assertEqual(settings.load(d),settings.DEFAULTS)
 
 
@@ -134,6 +134,16 @@ class Windowed(unittest.TestCase):
         w.found([('192.168.1.9','H6609','AA:01:02:03'),('192.168.1.7','H6168','AA:01:02:05')],'');self.assertEqual([x['address'] for x in w.lights],['192.168.1.9','192.168.1.8','192.168.1.7'])
         self.assertEqual(w.lights[2]['name'],'Under desk');w.close();again=self.open();self.assertEqual(again.lights,w.lights)
         again.choose(2);again.remove.click();self.assertEqual([x['address'] for x in again.saved['lights']],['192.168.1.9','192.168.1.8'])
+
+    def test_unlinking_one_light(self):
+        from PySide6.QtGui import QColor
+        w=self.w;w.found([('192.168.1.7','H6609',''),('192.168.1.9','H6168','')],'');w.power.click();w.choose(1);self.assertTrue(w.show_form.isRowVisible(w.linked));self.assertFalse(w.show_form.isRowVisible(w.effect))
+        w.linked.click();self.assertTrue(w.show_form.isRowVisible(w.color));self.assertFalse(w.show_form.isRowVisible(w.speed))
+        with patch('dreamview.window.QColorDialog.getColor',lambda *a:QColor(1,2,3)):w.color.click()
+        w.apply();got=FakeSync.made[-1].configs;self.assertEqual([(c.effect,c.color) for c in got],[('',(0x8f,0x6b,0xff)),('static',(1,2,3))])
+        w.effect.setCurrentIndex(w.effect.findData('flow'));w.speed.setValue(70);self.assertTrue(w.show_form.isRowVisible(w.color2));w.choose(0);self.assertTrue(w.linked.isChecked());w.close()
+        w=self.open();self.assertEqual([(c.effect,c.speed) for c in FakeSync.made[-1].configs],[('',30),('flow',70)]);w.choose(1);w.linked.click();w.apply()
+        self.assertEqual(FakeSync.made[-1].configs[1].effect,'');self.assertEqual(w.lights[1]['color'],'#010203')
 
     def test_adding_by_address(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()

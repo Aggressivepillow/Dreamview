@@ -5,10 +5,10 @@ from pathlib import Path
 
 from PySide6.QtCore import QLockFile,QObject,QPointF,QRectF,Qt,QTimer,Signal
 from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
-from PySide6.QtWidgets import (QApplication,QCheckBox,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMessageBox,QPushButton,
+from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMessageBox,QPushButton,
                                QScrollArea,QSlider,QSpinBox,QVBoxLayout,QWidget)
 
-from . import VERSION,govee_lan,passphrase_store,settings,updates
+from . import VERSION,effects,govee_lan,passphrase_store,settings,updates
 from . import screen_colors as colors
 from .game_telemetry import Watch,valid_passphrase
 from .light_sync import Config,Rig
@@ -101,11 +101,18 @@ class Window(QWidget):
         row=QHBoxLayout();self.add=QPushButton('Add a light by address');self.remove=QPushButton('Remove this light');row.addWidget(self.add);row.addWidget(self.remove);row.addStretch(1);form.addRow(row)
         self.light_note=self.note(FIND_HELP);form.addRow(self.light_note)
 
-        form=self.card('What it does');self.match=QCheckBox('Match the colors at the edges of my screen');form.addRow(self.match)
+        self.show_form=form=self.card('What this light shows');self.shows=self.note();form.addRow(self.shows)
+        self.linked=QCheckBox('Linked: follows the game with my other lights');form.addRow(self.linked)
+        self.effect=QComboBox()
+        for key,words in effects.EFFECTS.items():self.effect.addItem(words,key)
+        form.addRow('Shows',self.effect);self.color=self.swatch('Color');form.addRow('Color',self.color);self.color2=self.swatch('Second color');form.addRow('Second color',self.color2)
+        self.speed=QSlider(Qt.Orientation.Horizontal);self.speed.setRange(1,100);self.speed.setAccessibleName('Speed');form.addRow('Speed',self.speed)
+
+        form=self.card('What linked lights do');self.match=QCheckBox('Match the colors at the edges of my screen');form.addRow(self.match)
         self.games_only=QCheckBox('Only while a game fills the screen');form.addRow(self.games_only)
         self.missile=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.missile)
         self.steady=QCheckBox('Steady red instead of a pulse');form.addRow(self.steady)
-        self.brightness=QSlider(Qt.Orientation.Horizontal);self.brightness.setRange(5,100);self.brightness.setAccessibleName('Brightness');form.addRow('Brightness',self.brightness)
+        self.brightness=QSlider(Qt.Orientation.Horizontal);self.brightness.setRange(5,100);self.brightness.setAccessibleName('Brightness');form.addRow('Brightness, all lights',self.brightness)
 
         form=self.card('Where this light is');self.mounted=self.note();form.addRow(self.mounted);self.test=QPushButton('Test this light for 8 seconds');form.addRow(self.test)
         form.addRow(self.note('The test shows left red, top green, right blue and bottom white. A strip shows its left half red and its right half blue. '
@@ -128,7 +135,18 @@ class Window(QWidget):
 
         form=self.card('Updates');self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
         self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens.');form.addRow(self.update_note);self.column.addStretch(1)
-        for widget in (*self.findChildren(QComboBox),self.segments,self.brightness):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
+        for widget in (*self.findChildren(QComboBox),self.segments,self.brightness,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
+
+    def swatch(self,name):
+        """A button that shows a color and opens Windows' color picker."""
+        b=QPushButton();b.clicked.connect(lambda _:self.pick_color(b,name));return b
+
+    def paint(self,button,color):
+        light=sum(effects.rgb(color))>380;button.setText(color);button.setStyleSheet(f'background:{color};color:{"#18181b" if light else "#ffffff"};')
+
+    def pick_color(self,button,name):
+        got=QColorDialog.getColor(QColor(button.text()),self,name)
+        if got.isValid():self.paint(button,got.name());self.change()
 
     def fill(self):
         s=self.saved
@@ -138,9 +156,9 @@ class Window(QWidget):
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
         self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
-        for box in (self.match,self.games_only,self.missile,self.steady,self.streams):box.toggled.connect(self.change)
-        for box in (self.screen,self.layout_,self.corner,self.direction):box.currentIndexChanged.connect(self.change)
-        self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
+        for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked):box.toggled.connect(self.change)
+        for box in (self.screen,self.layout_,self.corner,self.direction,self.effect):box.currentIndexChanged.connect(self.change)
+        self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
         self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
@@ -153,16 +171,17 @@ class Window(QWidget):
         """The names in the list, and which one the cards below are about."""
         names=[self.title(i) for i in range(len(self.lights))]
         if [self.which.itemText(i) for i in range(self.which.count())]!=names:self.which.clear();self.which.addItems(names)
-        self.which.setCurrentIndex(self.index);self.which.setEnabled(len(names)>1);self.mounted.setText('These choices are for: '+names[self.index])
+        self.which.setCurrentIndex(self.index);self.which.setEnabled(len(names)>1);self.mounted.setText('These choices are for: '+names[self.index]);self.shows.setText(self.mounted.text())
         self.add.setEnabled(len(names)<settings.MANY);self.remove.setEnabled(len(names)>1 or bool(self.lights[0]['address']))
 
     def show_light(self):
         """Put the chosen light into the fields, without that counting as a change."""
-        x=self.lights[self.index];primary=QGuiApplication.primaryScreen();fields=(self.screen,self.layout_,self.corner,self.direction,self.segments,self.streams)
+        x=self.lights[self.index];primary=QGuiApplication.primaryScreen();fields=(self.screen,self.layout_,self.corner,self.direction,self.segments,self.streams,self.linked,self.effect,self.speed)
         for w in fields:w.blockSignals(True)
         self.name.setText(x['name']);self.address.setText(x['address']);self.screen.setCurrentIndex(max(0,self.screen.findData(x['screen'] or (primary.name() if primary else ''))))
         self.layout_.setCurrentIndex(self.layout_.findData(x['layout']));self.corner.setCurrentIndex(self.corner.findData(x['corner']))
         self.ways();self.direction.setCurrentIndex(self.direction.findData(x['clockwise']));self.segments.setValue(x['segments']);self.streams.setChecked(x['streams'])
+        self.linked.setChecked(x['linked']);self.effect.setCurrentIndex(self.effect.findData(x['effect']));self.speed.setValue(x['speed']);self.paint(self.color,x['color']);self.paint(self.color2,x['color2'])
         for w in fields:w.blockSignals(False)
         self.enable();self.label()
 
@@ -177,7 +196,8 @@ class Window(QWidget):
     def store(self):
         """Take the fields over into the chosen light."""
         self.lights[self.index]=dict(self.lights[self.index],name=self.name.text().strip(),address=govee_lan.private(self.address.text()),segments=self.segments.value(),
-            layout=self.layout_.currentData(),corner=self.corner.currentData(),clockwise=self.direction.currentData(),screen=self.screen.currentData() or '',streams=self.streams.isChecked())
+            layout=self.layout_.currentData(),corner=self.corner.currentData(),clockwise=self.direction.currentData(),screen=self.screen.currentData() or '',streams=self.streams.isChecked(),
+            linked=self.linked.isChecked(),effect=self.effect.currentData(),color=self.color.text(),color2=self.color2.text(),speed=self.speed.value())
 
     def choose(self,i):self.index=i;self.show_light();self.tick()
 
@@ -192,6 +212,9 @@ class Window(QWidget):
         self.ways();around=self.layout_.currentData()=='around';bars=self.layout_.currentData()=='bars'
         self.games_only.setEnabled(self.match.isChecked());self.steady.setEnabled(self.missile.isChecked())
         self.corner.setEnabled(around or bars);self.direction.setEnabled(not bars)
+        own=not self.linked.isChecked();effect=self.effect.currentData();self.screen.setEnabled(not own)
+        for row,wanted in ((self.effect,own),(self.color,own and effect!='rainbow'),(self.color2,own and effect in effects.TWO),(self.speed,own and effect!='static')):
+            self.show_form.setRowVisible(row,wanted)
 
     def choices(self):
         return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
@@ -204,14 +227,18 @@ class Window(QWidget):
             chosen=next((q for q in screens if q.name()==x['screen']),QGuiApplication.primaryScreen())
             at=chosen.geometry().topLeft()          # Qt leaves the corner of a scaled screen in Windows' own coordinates
             out.setdefault(x['address'],Config(x['address'],x['segments'],x['layout'],x['corner'],x['clockwise'],(at.x(),at.y()),s['match'],s['missile'],
-                                               s['games_only'],x['streams'],s['brightness'],s['steady']))
+                                               s['games_only'],x['streams'],s['brightness'],s['steady'],
+                                               '' if x['linked'] else x['effect'],effects.rgb(x['color']),effects.rgb(x['color2']),x['speed']))
         return list(out.values())
+
+    def save(self):
+        self.store();self.saved=self.choices()
+        try:settings.save(self.data,self.saved)
+        except OSError as exc:self.light_note.setText('Could not save your choices ('+type(exc).__name__+').')
 
     def apply(self):
         """Save the choices and run with them."""
-        self.later.stop();self.store();self.saved=self.choices()
-        try:settings.save(self.data,self.saved)
-        except OSError as exc:self.light_note.setText('Could not save your choices ('+type(exc).__name__+').')
+        self.later.stop();self.save()
         if not self.saved['on'] or not self.saved['lights']:self.halt()
         else:
             configs=self.configs()
@@ -326,7 +353,9 @@ class Window(QWidget):
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
-    def closeEvent(self,event):self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
+    def closeEvent(self,event):
+        if self.later.isActive():self.save()          # a change made just before closing
+        self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
 
 
 def icon():return QIcon(str(Path(__file__).with_name('icon.ico')))

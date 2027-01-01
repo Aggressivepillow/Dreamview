@@ -23,7 +23,7 @@ class WindowsTests(unittest.TestCase):
         self.assertEqual(got[row:row+3],b'\xff\0\0');self.assertEqual(got[row+(sw-1)*4:row+(sw-1)*4+3],b'\0\0\xff')
 
     def test_live_screen(self):
-        self.assertIsInstance(s.filled(0,0),bool)
+        self.assertIsInstance(s.filled(0,0)[0],bool)
         found=[(d.at.left,d.at.top) for _,_,d in s.outputs() if d.attached]
         if not found:print('\nNo screen on this machine: live capture not checked.');return
         try:screen=s.Screen(*found[0])
@@ -48,6 +48,21 @@ class WindowsTests(unittest.TestCase):
         two=pool.open(found[0]);self.addCleanup(two.close);self.addCleanup(one.close);end=time.monotonic()+3;got=None
         while got is None and time.monotonic()<end:pool.round+=1;got=one.picture();self.assertIs(two.picture(),got);time.sleep(0.05)
         print('\nTwo lights shared one live screen, picture:',got is not None)
+
+    def test_a_borderless_game_counts(self):
+        user=ctypes.WinDLL('user32');user.CreateWindowExW.restype=c_void_p
+        user.CreateWindowExW.argtypes=[c_uint32,ctypes.c_wchar_p,ctypes.c_wchar_p,c_uint32]+[ctypes.c_int32]*4+[c_void_p]*4;user.DestroyWindow.argtypes=[c_void_p]
+        wide,high=user.GetSystemMetrics(0),user.GetSystemMetrics(1)
+        def window(w,h,style=0):
+            made=user.CreateWindowExW(8|style,'STATIC','Stand-in',0x90000000,0,0,w,h,None,None,None,None);self.assertTrue(made);return made        # always on top, no border
+        def check(*sizes):
+            made=[window(*size) for size in sizes]
+            try:return s.filled(0,0,own=0)
+            finally:
+                for x in made:user.DestroyWindow(x)
+        self.assertEqual(check((wide,high)),(True,''));self.assertEqual(check((wide,high-1)),(True,''));self.assertEqual(check((wide,high),(wide//3,high//3)),(True,''))
+        for sizes in (((wide,high-48),),((wide,high),(wide,high-48))):got=check(*sizes);self.assertFalse(got[0]);self.assertIn('Stand-in',got[1])
+        self.assertEqual(check((wide,high),(wide,high-48,0x20)),(True,''))         # a click-through overlay in front
 
     def test_a_missing_screen_is_said(self):self.assertRaises(s.CaptureError,s.Screen,-99999,-99999)
 

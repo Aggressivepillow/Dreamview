@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 
+from .effects import EFFECTS,HEX
 from .govee_lan import DEVICE,MODEL,MOST,private
 from .screen_colors import CORNERS,LAYOUTS
 
@@ -10,7 +11,8 @@ FILE='settings.json'
 LIMIT=64*1024
 MANY=16             # lights
 DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,lights=[])
-LIGHT=dict(name='',address='',model='',device='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',streams=True)
+LIGHT=dict(name='',address='',model='',device='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',streams=True,
+           linked=True,effect='static',color='#8f6bff',color2='#38b6ff',speed=30)
 
 
 def folder():
@@ -25,6 +27,9 @@ def allowed(key,value):
     if key=='device':return not value or bool(DEVICE.match(value))
     if key=='segments':return 1<=value<=MOST
     if key=='brightness':return 5<=value<=100
+    if key=='speed':return 1<=value<=100
+    if key=='effect':return value in EFFECTS
+    if key in ('color','color2'):return bool(HEX.match(value))
     if key=='layout':return value in LAYOUTS
     if key=='corner':return value in CORNERS
     return len(value)<=(40 if key=='name' else 200) if key in ('name','screen') else True
