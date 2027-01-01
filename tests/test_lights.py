@@ -89,6 +89,16 @@ class Places(unittest.TestCase):
         self.assertEqual(levels[0],255);self.assertLessEqual(peaks/10,2);self.assertEqual({c.alarm(i/50,True) for i in range(50)},{(255,0,0)})
 
 
+class Games(unittest.TestCase):
+    def test_what_counts_as_a_game(self):
+        from dreamview.screen_capture import Rect,judge
+        screen=Rect(0,0,5120,2160);game=(Rect(0,0,5120,2160),'waApplication Window','World of Warcraft',7);desktop=(Rect(0,0,5120,2160),'Progman','Program Manager',1)
+        chat=(Rect(100,100,1300,900),'Chrome_WidgetWin_1','Chat',8);browser=(Rect(-8,-8,5128,2120),'Chrome_WidgetWin_1','Browser',9);short=(Rect(0,0,5120,2159),'x','Game',7)
+        for found in ([game,desktop],[chat,game],[short,desktop],[(Rect(0,0,5000,2000),'Qt','Dreamview',5),game]):self.assertEqual(judge(screen,found,5),(True,''))
+        for found in ([desktop],[chat,desktop],[browser,game],[(Rect(5120,0,7680,1440),'x','Other screen',7),desktop]):self.assertFalse(judge(screen,found,5)[0])
+        self.assertIn('Browser (5136 x 2128 on a 5120 x 2160 screen)',judge(screen,[browser],5)[1])
+
+
 class FakeLight:
     def __init__(self,address):self.sent=[];self.fail=False
     def send(self,data):
@@ -111,7 +121,7 @@ class Steps(unittest.TestCase):
         def screen(_):
             if not left:raise OSError('none')
             return left.pop(0)
-        return Sync(Config('192.168.1.9',segments=4,**kw),light=FakeLight,screen=screen,filled=lambda _:self.full,clock=lambda:self.now)
+        return Sync(Config('192.168.1.9',segments=4,**kw),light=FakeLight,screen=screen,filled=lambda _:(self.full,''),clock=lambda:self.now)
 
     def go(self,sync,seconds):
         for _ in range(round(seconds*20)):sync.step(self.now);self.now+=0.05
@@ -160,13 +170,13 @@ class Steps(unittest.TestCase):
         s=self.make();s.light.fail=True;s.step(self.now);self.assertIn('Could not send',s.status);s.light.fail=False;self.now+=3;self.go(s,1);self.assertEqual(s.status,'Matching the screen.')
 
     def test_thread_ends_and_frees_the_light(self):
-        r=Rig([Config('192.168.1.8',segments=4),Config('192.168.1.9',segments=4)],light=FakeLight,screen=lambda _:FakeScreen(),filled=lambda _:True);r.start()
+        r=Rig([Config('192.168.1.8',segments=4),Config('192.168.1.9',segments=4)],light=FakeLight,screen=lambda _:FakeScreen(),filled=lambda _:(True,''));r.start()
         time.sleep(0.5);r.stop();self.assertTrue(r.ended())
         for lamp in r.lamps:self.assertIn(g.stream(True),lamp.light.sent);self.assertEqual(lamp.light.sent[-1],g.stream(False))
 
 
 class Together(unittest.TestCase):
-    def make(self,*places,filled=lambda at:True):
+    def make(self,*places,filled=lambda at:(True,'')):
         self.now=100.0;self.made=[]
         def screen(at):
             s=FakeScreen();s.at=at;s.taken=0;whole=s.picture
@@ -186,7 +196,7 @@ class Together(unittest.TestCase):
         self.assertEqual({x.status for x in r.lamps},{'Matching the screen.'})
 
     def test_only_the_screen_with_the_game(self):
-        r=self.make((0,0),(0,-1080),filled=lambda at:at==(0,0));self.go(r,1);self.assertEqual([x.on for x in r.lamps],[True,False])
+        r=self.make((0,0),(0,-1080),filled=lambda at:(at==(0,0),''));self.go(r,1);self.assertEqual([x.on for x in r.lamps],[True,False])
         r.warn();self.go(r,0.4);self.assertTrue(all(x.on for x in r.lamps));self.assertEqual(r.lamps[0].began,r.lamps[1].began)
 
     def test_one_failing_light_leaves_the_rest(self):
@@ -195,7 +205,7 @@ class Together(unittest.TestCase):
         r.lamps[1].show=broken;self.go(r,1);self.assertIn('Could not send',r.lamps[0].status);self.assertIn('Stopped',r.lamps[1].status);self.assertEqual(r.lamps[2].status,'Matching the screen.')
 
     def test_the_test_is_for_one_light(self):
-        r=self.make((0,0),(0,0),filled=lambda at:False);r.test('192.168.1.2');self.go(r,1);self.assertEqual([x.on for x in r.lamps],[False,True])
+        r=self.make((0,0),(0,0),filled=lambda at:(False,''));r.test('192.168.1.2');self.go(r,1);self.assertEqual([x.on for x in r.lamps],[False,True])
 
 
 if __name__=='__main__':unittest.main()

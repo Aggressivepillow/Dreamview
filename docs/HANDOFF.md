@@ -29,6 +29,10 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 **On the owner's PC:** 0.1.0 found the H6609. **Not tested:** colors on a real light, several real lights, a real game, HDR, frame rate cost while playing, and whether the game accepts Dreamview and Nexus at the
 same time.
 
+**First game result (0.3.0):** the lights did not change in World of Warcraft, which only has windowed full screen. Cause not confirmed on the
+owner's PC. 0.4.0 no longer judges by the one window at the middle of the screen, allows a few pixels' gap, ignores overlays, and the status
+line names the window in the way.
+
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.
 

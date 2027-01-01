@@ -86,7 +86,7 @@ class Sync:
     def __init__(self,config,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic):
         self.config=config;self.make_screen=screen;self.filled=filled;self.clock=clock;self.light=light(config.address)
         self.route=colors.path(config.layout,config.corner,config.clockwise);self.places=None;self.shape=None
-        self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.on=False;self.due=[];self.ready=0.0
+        self.screen=None;self.retry=0.0;self.looked=None;self.game=False;self.why='';self.on=False;self.due=[];self.ready=0.0
         self.shown=None;self.sent=None;self.sent_at=0.0;self.warned=self.began=None;self.test_until=0.0
         self.status='Starting.';self.problem='';self.next=0.0;self.failed=self.streaming=False
 
@@ -107,10 +107,10 @@ class Sync:
         if not alarm:self.began=None
         elif self.began is None:self.began=now
         if self.looked is None or now-self.looked>=LOOK:
-            self.looked=now;self.game=c.match and not c.effect and (not c.games_only or self.filled(c.screen))
+            self.looked=now;self.game,self.why=(c.match and not c.effect,'') if not (c.match and c.games_only and not c.effect) else self.filled(c.screen)
         if not self.game:self.drop_screen()
         if not (alarm or testing or self.game or c.effect):
-            self.status='Waiting for a game that fills the screen.' if c.match else 'Waiting for a missile warning.'
+            self.status=('Waiting for a game that fills the screen. '+self.why).strip() if c.match else 'Waiting for a missile warning.'
             if self.on:self.let_go()
             return IDLE
         streams=c.streams and (testing or c.effect!='static')        # one still color needs no stream, and stays when Dreamview closes
