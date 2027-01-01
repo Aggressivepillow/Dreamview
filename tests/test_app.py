@@ -140,10 +140,18 @@ class Windowed(unittest.TestCase):
         w=self.w;w.found([('192.168.1.7','H6609',''),('192.168.1.9','H6168','')],'');w.power.click();w.choose(1);self.assertTrue(w.show_form.isRowVisible(w.linked));self.assertFalse(w.show_form.isRowVisible(w.effect))
         w.linked.click();self.assertTrue(w.show_form.isRowVisible(w.color));self.assertFalse(w.show_form.isRowVisible(w.speed))
         with patch('dreamview.window.QColorDialog.getColor',lambda *a:QColor(1,2,3)):w.color.click()
-        w.apply();got=FakeSync.made[-1].configs;self.assertEqual([(c.effect,c.color) for c in got],[('',(0x8f,0x6b,0xff)),('static',(1,2,3))])
+        w.apply();got=FakeSync.made[-1].configs;self.assertEqual([(c.effect,c.color) for c in got],[('',(0x9b,0,0xff)),('static',(1,2,3))]);self.assertEqual(got[0].rest,(0,0xe5,0xc8))
         w.effect.setCurrentIndex(w.effect.findData('flow'));w.speed.setValue(70);self.assertTrue(w.show_form.isRowVisible(w.color2));w.choose(0);self.assertTrue(w.linked.isChecked());w.close()
         w=self.open();self.assertEqual([(c.effect,c.speed) for c in FakeSync.made[-1].configs],[('',30),('flow',70)]);w.choose(1);w.linked.click();w.apply()
         self.assertEqual(FakeSync.made[-1].configs[1].effect,'');self.assertEqual(w.lights[1]['color'],'#010203')
+
+    def test_the_color_without_a_game(self):
+        w=self.w;w.found([('192.168.1.7','H6609','')],'');w.power.click();self.assertTrue(w.show_form.isRowVisible(w.rest_color));w.rest.click();self.assertFalse(w.show_form.isRowVisible(w.rest_color))
+        w.apply();self.assertIsNone(FakeSync.made[-1].configs[0].rest);w.close();self.assertFalse(self.open().rest.isChecked())
+
+    def test_colors_from_the_version_before(self):
+        said='{"lights":[{"address":"192.168.1.7","color":"#8f6bff"},{"address":"192.168.1.8","color":"#123456","linked":false}]}';(self.dir/settings.FILE).write_text(said)
+        one,two=settings.load(self.dir)['lights'];self.assertEqual((one['color'],one['rest'],one['rest_color']),('#9b00ff',True,'#00e5c8'));self.assertEqual((two['color'],two['linked']),('#123456',False))
 
     def test_adding_by_address(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()
