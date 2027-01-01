@@ -4,15 +4,17 @@ import os
 from pathlib import Path
 
 from .effects import EFFECTS,HEX
+from .game_telemetry import READINGS
 from .govee_lan import DEVICE,MODEL,MOST,private
 from .screen_colors import CORNERS,LAYOUTS
 
 FILE='settings.json'
 LIMIT=64*1024
 MANY=16             # lights
-DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,autostart=True,close_to_tray=True,pc_lights=True,lights=[])
+DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,autostart=True,close_to_tray=True,pc_lights=True,pc_colors=True,pc_shields=True,pc_turned=False,lights=[])
 LIGHT=dict(name='',address='',model='',device='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',streams=True,
-           linked=True,effect='static',color='#9b00ff',color2='#38b6ff',speed=30,rest=True,rest_color='#00e5c8')
+           linked=True,effect='static',color='#9b00ff',color2='#38b6ff',speed=30,rest=True,rest_color='#00e5c8',
+           warns='hull',yellow=75,red=40,bar=False,bar_color='#0050ff')
 
 
 def folder():
@@ -28,8 +30,10 @@ def allowed(key,value):
     if key=='segments':return 1<=value<=MOST
     if key=='brightness':return 5<=value<=100
     if key=='speed':return 1<=value<=100
+    if key=='warns':return not value or value in READINGS
+    if key in ('yellow','red'):return 1<=value<=100
     if key=='effect':return value in EFFECTS
-    if key in ('color','color2','rest_color'):return bool(HEX.match(value))
+    if key in ('color','color2','rest_color','bar_color'):return bool(HEX.match(value))
     if key=='layout':return value in LAYOUTS
     if key=='corner':return value in CORNERS
     return len(value)<=(40 if key=='name' else 200) if key in ('name','screen') else True
@@ -41,6 +45,7 @@ def cleaned(raw,defaults):
 
 def light(raw):
     out=cleaned(raw,LIGHT)
+    if 'warns' not in raw and not out['linked']:out['warns']=''          # unlinked before warnings: the game still changes nothing
     if 'rest_color' not in raw and out['color']=='#8f6bff':out['color']=LIGHT['color']         # 0.4.0's default, never chosen
     return out
 

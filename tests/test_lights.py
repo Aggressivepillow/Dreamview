@@ -154,6 +154,39 @@ class Steps(unittest.TestCase):
         blue=[FakeScreen((200,0,0,0))];s=self.make(screens=blue);self.go(s,1);s.warn();s.step(self.now);self.assertEqual(s.shown[0],(255,0,0))
         s=self.make(screens=[FakeScreen((200,0,0,0))],missile=False);self.go(s,1);s.warn();s.step(self.now);self.assertEqual(s.shown[0][0],0)
 
+    def test_low_shields_are_yellow_then_red_and_the_missile_still_wins(self):
+        s=self.make(screens=[FakeScreen(),FakeScreen()],warns='shields',yellow=60,red=20,brightness=100);self.go(s,1)
+        def at(**readings):s.ship(readings);s.step(self.now);self.now+=0.05
+        at(shields=0.6,hull=0.1);self.assertEqual(s.source,'screen')
+        at(shields=0.59);self.assertEqual((s.shown,s.source,s.status),([(255,170,0)]*4,'gauge','Shields low: yellow.'))
+        at(shields=0.19);self.assertEqual(s.shown,[(255,0,0)]*4)
+        s.warn();at(shields=0.59);self.assertEqual(s.source,'missile')
+        self.go(s,HOLD+0.5);self.assertEqual(s.source,'screen')          # the game stopped saying anything
+
+    def test_a_level_bar_drops_from_the_top_and_turns_red(self):
+        blue=(0,80,255);off=(0,0,0);s=self.make(screens=[FakeScreen()],warns='shields',bar=True,brightness=100);self.go(s,1)
+        def at(value):s.ship({'shields':value});s.step(self.now);self.now+=0.05;return s.shown
+        self.assertEqual(at(1.0),[blue]*4);self.assertEqual(s.status,'Shields 100%.')
+        half=at(0.8);self.assertIn(off,half);self.assertIn(blue,half)
+        self.assertEqual(set(at(0.0)),{(255,0,0),off})
+        s=self.make(filled=False,warns='shields',bar=True,streams=False);s.ship({'shields':1.0});s.step(self.now);self.assertEqual(s.source,'rest' if s.config.rest else '')
+
+    def test_level_fills_a_strip_from_the_left_whichever_way_it_runs(self):
+        from dreamview import screen_colors as c
+        c1,o=(1,2,3),(0,0,0)
+        self.assertEqual(c.level(c.path('top','',True),4,160,68,0.5,c1),[c1,c1,o,o]);self.assertEqual(c.level(c.path('top','',False),4,160,68,0.5,c1),[o,o,c1,c1])
+        self.assertEqual(c.level(c.path('bars','bottom left',True),4,160,68,0.5,c1),[c1,o,c1,o])
+
+    def test_a_warning_without_a_game_on_the_screen(self):
+        s=self.make(filled=False,warns='hull');s.ship({'hull':0.1});self.go(s,0.5);self.assertEqual(s.source,'gauge');self.assertIsNone(s.screen)
+        s.ship({});self.go(s,0.1);self.assertFalse(s.on);self.assertEqual(s.light.sent[-1],g.stream(False))
+
+    def test_an_unlinked_light_warns_then_returns_to_its_own_color(self):
+        own=(10,20,30);s=self.make(effect='static',color=own,warns='hull',brightness=100);self.go(s,1)
+        for _ in range(20):s.ship({'hull':0.1});self.go(s,0.05)
+        self.assertEqual(s.shown,[(255,0,0)]*4);self.assertIn(g.stream(True),s.light.sent)
+        s.ship({'hull':1.0});self.go(s,1);self.assertEqual(s.light.sent[-1],g.whole(own));self.assertEqual(s.source,'own')
+
     def test_a_lost_screen_comes_back_and_a_missing_one_frees_the_light(self):
         first,second=FakeScreen(),FakeScreen();s=self.make(screens=[first,second]);self.go(s,1);first.broken=True;self.go(s,2)
         self.assertTrue(first.closed);self.assertIs(s.screen,second);self.assertEqual(s.status,'Matching the screen.')

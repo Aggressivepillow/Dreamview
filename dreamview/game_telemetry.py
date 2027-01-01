@@ -1,7 +1,7 @@
-"""Reads one thing from Star Citizen: the ship's missile warning light, through CIG's official local telemetry (SDK 5.0.4).
+"""Reads a few things from Star Citizen: the ship's missile warning light, and how full a few gauges are (READINGS), through CIG's official local telemetry (SDK 5.0.4).
 
 Read only, and only from the game on this PC (fixed loopback address, no proxy). The game sends whole frames; everything except the
-frame number and that one light is ignored and nothing is kept. CIG describes the light as "Incoming missile warning": it does not say
+frame number, that light and those gauges is ignored and nothing is kept. CIG describes the light as "Incoming missile warning": it does not say
 who fired, from where, or whether a missile is still only locking.
 """
 import base64
@@ -13,6 +13,8 @@ TARGET='127.0.0.1:2942'
 METHOD='/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream'
 NAME='sc.game.telemetry.v1.GameTelemetryService'
 LIT=frozenset((3,4,5,6))         # minor or major, flashing or on
+# What a light can warn about, and the words for it in the window.
+READINGS={'hull':'Ship health','shields':'Shields','fuel':'Hydrogen fuel','quantum':'Quantum fuel','pilot':'Your health'}
 MAX_MESSAGE=1024*1024
 SLOWEST=15.0
 WAITING='Star Citizen is not running, or its telemetry is off.'
@@ -45,6 +47,23 @@ def missile(frame):
     return frame.vehicle.state.annunciators.misl in LIT
 
 
+def readings(frame):
+    """{name in READINGS: 1.0 full to 0.0 empty} for what this frame has. 'hull' is the game's health of the whole ship, not the hull alone."""
+    out={}
+    if frame.HasField('vehicle') and frame.vehicle.HasField('state'):
+        s=frame.vehicle.state
+        if s.HasField('health'):out['hull']=s.health
+        # A ship with its shields switched off on purpose is not under attack.
+        if s.HasField('shields') and (not s.HasField('power') or s.power.shield_generators):out['shields']=s.shields.level
+        if s.HasField('flight') and s.flight.HasField('instruments'):
+            i=s.flight.instruments;out['fuel']=i.hydrogen_fuel
+            if i.HasField('quantum_fuel'):out['quantum']=i.quantum_fuel
+    if frame.HasField('actor') and frame.actor.HasField('vitals') and frame.actor.vitals.HasField('health'):
+        h=frame.actor.vitals.health
+        if h.max>0:out['pilot']=h.current/h.max
+    return {k:min(1.0,max(0.0,v)) for k,v in out.items() if v==v}
+
+
 def open_channel():
     import grpc
     return grpc.insecure_channel(TARGET,options=[('grpc.enable_http_proxy',0),('grpc.enable_retries',0),
@@ -52,10 +71,10 @@ def open_channel():
 
 
 class Watch:
-    """A background thread that calls lit() for every new frame in which the light is on. Reconnects until stop()."""
-    def __init__(self,passphrase,lit,*,channel=open_channel):
+    """A background thread that calls lit() for every new frame in which the light is on, and ship() with every new frame's readings. Reconnects until stop()."""
+    def __init__(self,passphrase,lit,*,ship=None,channel=open_channel):
         if not valid_passphrase(passphrase):raise ValueError('Invalid passphrase.')
-        self.secret=passphrase;self.lit=lit;self.channel=channel;self.status=WAITING;self.ended=threading.Event();self.call=None;self.thread=None
+        self.secret=passphrase;self.lit=lit;self.ship=ship;self.readings={};self.channel=channel;self.status=WAITING;self.ended=threading.Event();self.call=None;self.thread=None
 
     def start(self):self.thread=threading.Thread(target=self.run,name='dreamview-telemetry',daemon=True);self.thread.start()
 
@@ -86,11 +105,13 @@ class Watch:
                 if last is not None and number<=last:continue          # a frozen game repeats its last frame
                 last=number;self.status=CONNECTED
                 if missile(frame):self.lit()
+                self.readings=readings(frame)
+                if self.ship:self.ship(self.readings)
             self.status=WAITING
         except grpc.RpcError as exc:
             code=getattr(exc.code(),'name','')
             if code=='UNAUTHENTICATED':self.status=REJECTED;return last is not None,False
             self.status=WAITING if code in ('UNAVAILABLE','CANCELLED','DEADLINE_EXCEEDED') else 'The connection to the game stopped ('+code+'). Trying again.'
         except Exception as exc:self.status='The connection to the game stopped ('+type(exc).__name__+'). Trying again.'
-        finally:self.call=None;channel.close()
+        finally:self.call=None;self.readings={};channel.close()
         return last is not None,True

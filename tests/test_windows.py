@@ -99,4 +99,19 @@ class WindowsTests(unittest.TestCase):
             self.assertEqual(passphrase_store.load(Path(d)),'synthetic-secret');passphrase_store.forget(Path(d));self.assertIsNone(passphrase_store.load(Path(d)))
 
 
+@unittest.skipUnless(os.name=='nt','n/a on this platform')
+class PcLinkTests(unittest.TestCase):
+    def test_another_reader_sees_the_block_while_dreamview_holds_it(self):
+        from dreamview import pc_link
+        link=pc_link.Link();self.addCleanup(link.close);link.show((10,20,30));self.assertEqual(link.problem,'')
+        k=ctypes.WinDLL('kernel32');k.OpenFileMappingW.restype=c_void_p;k.MapViewOfFile.restype=c_void_p
+        k.MapViewOfFile.argtypes=[c_void_p,c_uint32,c_uint32,c_uint32,ctypes.c_size_t]
+        handle=k.OpenFileMappingW(4,False,ctypes.c_wchar_p(pc_link.NAME));self.assertTrue(handle);self.addCleanup(k.CloseHandle,c_void_p(handle))
+        view=k.MapViewOfFile(handle,4,0,0,pc_link.SIZE);self.assertTrue(view);self.addCleanup(k.UnmapViewOfFile,c_void_p(view))
+        got=ctypes.string_at(view,pc_link.SIZE);self.assertEqual((got[:8],got[16:24]),(pc_link.HEADER,bytes((10,20,30,pc_link.HAS_COLOR,0,0,0,0))))
+        written=int.from_bytes(got[8:16],'little');self.assertLess(pc_link.ticks()-written,2000)
+        link.clear();self.assertEqual(ctypes.string_at(view,pc_link.SIZE)[8:16],bytes(8))
+        self.assertIsInstance(pc_link.listening(),bool)
+
+
 if __name__=='__main__':unittest.main()

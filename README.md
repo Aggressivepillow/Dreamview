@@ -1,10 +1,11 @@
 # Dreamview
 
-A small Windows app that makes Govee lights follow the game on screen, and pulses them red on a missile warning in Star Citizen.
+A small Windows app that makes Govee lights follow the game on screen, and pulses them red on a missile warning in Star Citizen, and turns them
+yellow or red as your ship is damaged or runs low.
 It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.8.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
+> **Status: 0.9.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
@@ -16,8 +17,16 @@ Govee or Cloud Imperium Games.
 4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
    Passphrase and press Enter. It is saved encrypted for your Windows account and stays after you close or update the app.
 
-**PC lights:** with OpenRGB open and its SDK Server started, a missile warning also flashes your PC's lights red, then puts them back. Set the
-server's host to `127.0.0.1` so that only this PC can reach it.
+**Ship warnings:** under **What this light shows**, each light can turn yellow, then red, for low ship health (the default), shields, hydrogen
+fuel, quantum fuel or your own health, with its own two percentages. It needs the passphrase from step 4. The game reports one health number for the
+whole ship, not the hull alone, and does not say which colors its own screen would use, so set the percentages to taste. Tick **Show it as a level bar** to fill the light in blue (or your color) and let it drop as the number falls: around a
+screen it drains from the top down, a strip from right to left. Dreamview shows the numbers it
+is receiving under the passphrase.
+
+**PC lights:** through [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) 1.1.0 or newer, with saved startup lighting. They follow the colors
+of your game and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then yellow and red). Each has its own
+switch, and your ClosedRGB lighting returns afterwards.
+
 
 **Start with Windows:** on at first, and it opens in the tray, next to the clock. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
 
@@ -31,8 +40,8 @@ and the light does not, the cause is the light or the network, not the screen.
 
 ## How it works
 
-- **Linked or unlinked:** a linked light follows the game, and shows a color of your choice (turquoise at first) while there is none. An unlinked one shows its own color or a slow animation, and neither the game nor a
-  missile warning changes it. One still color stays on after Dreamview closes; animations need it open.
+- **Linked or unlinked:** a linked light follows the game, and shows a color of your choice (turquoise at first) while there is none. An unlinked one shows its own color or a slow animation, and neither the screen nor a
+  missile warning changes it (a ship warning does, if you give it one). One still color stays on after Dreamview closes; animations need it open.
 - **Screen colors:** Windows' Desktop Duplication gives the picture on the graphics card, the card shrinks it, and about 80 pixels across are
   read 20 times a second. Nothing goes inside the game and no picture is saved or sent. It stops when no game fills the screen.
 - **Missile warning:** CIG's official local telemetry, read only. The game sends one "incoming missile" light. It does not say whether that
