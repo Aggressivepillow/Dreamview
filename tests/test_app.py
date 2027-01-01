@@ -164,6 +164,18 @@ class Windowed(unittest.TestCase):
             with patch.object(startup,'switch',refuse):w.autostart.click()
             self.assertIn('did not accept',w.start_note.text())
 
+    def test_minimizing_goes_to_the_tray_and_back(self):
+        w=self.w;w.show();w.use_tray();APP.processEvents();gone=[];w.closed.connect(lambda:gone.append(1))
+        with patch.object(type(w.tray),'isVisible',lambda _:True):w.showMinimized();APP.processEvents();APP.processEvents()
+        self.assertFalse(w.isVisible())
+        class Bell:
+            def rang(self):return True
+        w.doorbell=Bell();w.tick();self.assertTrue(w.isVisible());self.assertFalse(w.isMinimized());w.doorbell=None
+        lights=w.menu.actions()[1];lights.trigger();self.assertTrue(w.power.isChecked());w.power.click();self.assertFalse(lights.isChecked())
+        w.hide();new=updates.Update('9.0.0','u','0'*64,1);said=[]
+        with patch.object(type(w.tray),'showMessage',lambda *a:said.append(a[1])):w.looked(new,'');w.looked(new,'')
+        self.assertEqual(said,['Dreamview 9.0.0 is ready']);w.menu.actions()[-1].trigger();self.assertEqual(gone,[1]);self.assertTrue(w.closing)
+
     def test_adding_by_address(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.add.click();self.assertEqual(w.address.text(),'');w.address.setText('192.168.1.7');w.power.click()
         self.assertEqual(len(FakeSync.made[-1].configs),1);w.address.setText('192.168.1.8');w.apply();self.assertEqual(len(FakeSync.made[-1].configs),2)

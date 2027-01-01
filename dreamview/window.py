@@ -5,8 +5,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QLockFile,QObject,QPointF,QRectF,Qt,QTimer,Signal
 from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
-from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMessageBox,QPushButton,
-                               QScrollArea,QSlider,QSpinBox,QVBoxLayout,QWidget)
+from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMenu,QMessageBox,QPushButton,
+                               QScrollArea,QSlider,QSpinBox,QSystemTrayIcon,QVBoxLayout,QWidget)
 
 from . import VERSION,effects,govee_lan,passphrase_store,settings,startup,updates
 from . import screen_colors as colors
@@ -67,9 +67,10 @@ class Preview(QWidget):
 
 
 class Window(QWidget):
+    closed=Signal()
     def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates):
         super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.lights=self.saved['lights'] or [dict(settings.LIGHT)];self.index=0;self.make_sync,self.make_watch,self.find=sync,watch,find
-        self.sync=self.watch=None;self.searching=False;self.updates=update;self.update_ready=None;self.updating=self.closing=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
+        self.sync=self.watch=self.tray=self.doorbell=None;self.searching=False;self.updates=update;self.update_ready=None;self.updating=self.closing=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
         self.answers=Answers(self);self.answers.found.connect(self.found);self.answers.looked.connect(self.looked);self.answers.fetched.connect(self.fetched)
         self.answers.share.connect(lambda share:self.update_note.setText(f'Downloading, {share:.0%}'));self.wheel=Wheel(self);self.build();self.fill()
         self.timer=QTimer(self);self.timer.setInterval(66);self.timer.timeout.connect(self.tick);self.timer.start()
@@ -134,7 +135,7 @@ class Window(QWidget):
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
         self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
 
-        form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, minimized');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
+        form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, in the tray');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
         self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
         self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens and twice a day.');form.addRow(self.update_note);self.column.addStretch(1)
         for widget in (*self.findChildren(QComboBox),self.segments,self.brightness,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
@@ -324,6 +325,8 @@ class Window(QWidget):
         self.seek_update.setEnabled(False);self.update_note.setText('Looking...');self.updates.later(self.updates.look,self.answers.looked.emit)
 
     def looked(self,update,problem):
+        if update and update!=self.update_ready and self.tray is not None and not self.isVisible():
+            self.tray.showMessage(f'Dreamview {update.version} is ready','Click here, then press Update.',self.tray.icon())
         self.seek_update.setEnabled(True);self.update_ready=update
         self.update_note.setText(problem or (f'Version {update.version} is ready.' if update else 'Version '+VERSION+' is the newest.'))
         self.offer.setVisible(update is not None)
@@ -359,6 +362,25 @@ class Window(QWidget):
         except OSError as exc:self.game_note.setText('Could not remove it ('+type(exc).__name__+').');return
         self.tick()
 
+    # The tray ----------------------------------------------------------------------------------------------------
+    def use_tray(self):
+        """An icon next to the clock. Minimizing hides the window there; closing it still ends Dreamview."""
+        self.tray=QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull() else icon(),self);self.tray.setToolTip('Dreamview');self.menu=menu=QMenu()
+        menu.addAction('Open Dreamview',self.bring_back);lights=menu.addAction('Lights on');lights.setCheckable(True);lights.setChecked(self.power.isChecked())
+        lights.toggled.connect(self.power.setChecked);self.power.toggled.connect(lights.setChecked);menu.addSeparator();menu.addAction('Quit',self.close)
+        self.tray.setContextMenu(menu);self.tray.activated.connect(lambda why:self.bring_back() if why in (QSystemTrayIcon.ActivationReason.Trigger,QSystemTrayIcon.ActivationReason.DoubleClick) else None)
+        self.tray.messageClicked.connect(self.bring_back);self.tray.show()
+
+    def bring_back(self):
+        self.setWindowState(self.windowState()&~Qt.WindowState.WindowMinimized);self.show();self.raise_();self.activateWindow()
+
+    def changeEvent(self,event):
+        super().changeEvent(event)
+        if event.type()==event.Type.WindowStateChange and self.isMinimized() and getattr(self,'tray',None) is not None and self.tray.isVisible():QTimer.singleShot(0,self.to_tray)
+
+    def to_tray(self):
+        if self.isMinimized():self.hide()
+
     # What it says ------------------------------------------------------------------------------------------------
     def tick(self):
         on=self.power.isChecked();self.power.setText('Turn off' if on else 'Turn on');lamps=self.sync.lamps if self.sync is not None else []
@@ -366,13 +388,16 @@ class Window(QWidget):
         said=[x.status if len(lamps)==1 else names.get(x.config.address,x.config.address)+': '+x.status for x in lamps]
         self.status.setText('Off.' if not on else '\n'.join(said) or 'Find your light first, or type its address.')
         lamp=next((x for x in lamps if x.config.address==self.lights[self.index]['address']),None)
-        if not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None)
+        if self.doorbell is not None and self.doorbell.rang():self.bring_back()
+        if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
     def closeEvent(self,event):
         if self.later.isActive():self.save()          # a change made just before closing
         self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
+        if self.tray is not None:self.tray.hide()
+        self.closed.emit()
 
 
 def icon():return QIcon(str(Path(__file__).with_name('icon.ico')))
@@ -389,11 +414,14 @@ def mark_running():
 def main(smoke=False,minimized=False):
     app=QApplication([]);app.setApplicationName('Dreamview');app.setWindowIcon(icon());data=settings.folder();data.mkdir(parents=True,exist_ok=True)
     running=mark_running()  # noqa: F841  held until the program ends
-    lock=QLockFile(str(data/'running.lock'));lock.setStaleLockTime(0)
+    bell=startup.Doorbell();lock=QLockFile(str(data/'running.lock'));lock.setStaleLockTime(0)
     if not lock.tryLock(100):
-        if minimized or startup.show_open_one():return 0
+        if minimized or bell.ring():return 0
         QMessageBox.information(None,'Dreamview','Dreamview is already open.');return 1
-    window=Window(data);window.showMinimized() if minimized else window.show()
+    window=Window(data);window.doorbell=bell;window.closed.connect(lambda:app.exit(0));tray=QSystemTrayIcon.isSystemTrayAvailable()
+    if tray:window.use_tray()
+    if not minimized:window.show()
+    elif not tray:window.showMinimized()          # with a tray the window stays hidden until it is asked for
     if smoke:
         if app.windowIcon().isNull():return 3
         QTimer.singleShot(int(os.environ.get('DREAMVIEW_SMOKE_MS') or 1500),window.close)

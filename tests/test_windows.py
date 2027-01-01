@@ -77,6 +77,11 @@ class WindowsTests(unittest.TestCase):
         with reg.CreateKeyEx(reg.HKEY_CURRENT_USER,startup.APPROVED,0,reg.KEY_SET_VALUE) as k:reg.SetValueEx(k,name,0,reg.REG_BINARY,b'\x03'+bytes(11))
         self.assertTrue(startup.blocked(name));startup.switch(True,name);self.assertFalse(startup.blocked(name));startup.switch(False,name);self.assertIsNone(value());startup.switch(False,name)
 
+    def test_a_second_start_rings_the_first(self):
+        from dreamview.startup import Doorbell
+        first,second=Doorbell('Dreamview-test'),Doorbell('Dreamview-test');self.addCleanup(first.close);self.addCleanup(second.close)
+        self.assertFalse(first.rang());self.assertTrue(second.ring());self.assertTrue(first.rang());self.assertFalse(first.rang())
+
     def test_a_missing_screen_is_said(self):self.assertRaises(s.CaptureError,s.Screen,-99999,-99999)
 
     def test_passphrase_is_encrypted(self):

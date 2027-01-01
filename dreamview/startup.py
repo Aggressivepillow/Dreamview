@@ -36,18 +36,21 @@ def blocked(name=NAME):
     return isinstance(value,bytes) and bool(value) and bool(value[0]&1)
 
 
-def show_open_one():
-    """Bring the Dreamview that is already open to the front. False when its window is not found."""
-    if os.name!='nt':return False
-    import ctypes
-    user=ctypes.WinDLL('user32');ptr=ctypes.c_void_p;user.FindWindowExW.argtypes=[ptr,ptr,ctypes.c_wchar_p,ctypes.c_wchar_p];user.FindWindowExW.restype=ptr
-    user.GetClassNameW.argtypes=[ptr,ctypes.c_wchar_p,ctypes.c_int32];user.ShowWindow.argtypes=[ptr,ctypes.c_int32];user.SetForegroundWindow.argtypes=[ptr];user.IsIconic.argtypes=[ptr]
-    window=None;kind=ctypes.create_unicode_buffer(64)
-    for _ in range(50):
-        window=user.FindWindowExW(None,window,None,NAME)
-        if not window:return False
-        user.GetClassNameW(window,kind,64)
-        if kind.value.startswith('Qt'):           # not a folder window with the same name
-            if user.IsIconic(window):user.ShowWindow(window,9)
-            user.SetForegroundWindow(window);return True
-    return False
+class Doorbell:
+    """How a second start asks the Dreamview that is already open, perhaps only in the tray, to show its window."""
+    def __init__(self,name='Dreamview-show'):
+        self.name=name;self.event=None;self.win=None
+        if os.name!='nt':return
+        import ctypes
+        self.win=ctypes.WinDLL('kernel32');ptr=ctypes.c_void_p;self.win.CreateEventW.argtypes=[ptr,ctypes.c_int32,ctypes.c_int32,ctypes.c_wchar_p];self.win.CreateEventW.restype=ptr
+        self.win.WaitForSingleObject.argtypes=[ptr,ctypes.c_uint32];self.win.SetEvent.argtypes=[ptr];self.win.CloseHandle.argtypes=[ptr]
+        self.event=self.win.CreateEventW(None,0,0,name)
+    def ring(self):
+        """True when Windows passed it on."""
+        if not self.event:return False
+        import ctypes
+        ctypes.WinDLL('user32').AllowSetForegroundWindow(0xFFFFFFFF)          # let the open one come to the front
+        return bool(self.win.SetEvent(self.event))
+    def rang(self):return bool(self.event) and self.win.WaitForSingleObject(self.event,0)==0
+    def close(self):
+        if self.event:self.win.CloseHandle(self.event);self.event=None

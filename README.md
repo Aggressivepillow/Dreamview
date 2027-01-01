@@ -16,7 +16,10 @@ Govee or Cloud Imperium Games.
 4. For the missile warning: in Star Citizen set Game Telemetry to Yes and Local Services Access to Local Only, then paste the Game Telemetry
    Passphrase and press Enter. It is saved encrypted for your Windows account and stays after you close or update the app.
 
-**Start with Windows:** on at first, and it opens minimized. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
+**Start with Windows:** on at first, and it opens in the tray, next to the clock. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
+
+**Tray:** minimizing Dreamview hides it in the tray, where it keeps running. Click its icon to open it, right-click for lights on or off and Quit.
+Closing the window ends Dreamview.
 
 **Updates:** when a new version is out, a purple button appears at the top of Dreamview. Press it once; your choices and passphrase stay.
 

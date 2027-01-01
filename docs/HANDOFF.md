@@ -17,7 +17,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/effects.py` | What an unlinked light shows by itself |
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
 | `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light |
-| `dreamview/startup.py` | Starting with Windows, and showing the window that is already open |
+| `dreamview/startup.py` | Starting with Windows, and asking the Dreamview that is already open to show its window |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
 | `installer/` | Inno Setup script (per user, no administrator) and its CI check |
 | `.github/workflows/release.yml` | Publishes the installer when a new `VERSION` reaches main |
