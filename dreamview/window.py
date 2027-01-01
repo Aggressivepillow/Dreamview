@@ -1,12 +1,14 @@
 """The window: one page of choices, a drawing of what the lights are doing, and the switch."""
+import os
 import threading
+from pathlib import Path
 
 from PySide6.QtCore import QLockFile,QObject,QPointF,QRectF,Qt,QTimer,Signal
-from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen,QPixmap
+from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
 from PySide6.QtWidgets import (QApplication,QCheckBox,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMessageBox,QPushButton,
                                QScrollArea,QSlider,QSpinBox,QVBoxLayout,QWidget)
 
-from . import VERSION,govee_lan,passphrase_store,settings
+from . import VERSION,govee_lan,passphrase_store,settings,updates
 from . import screen_colors as colors
 from .game_telemetry import Watch,valid_passphrase
 from .light_sync import Config,Rig
@@ -33,7 +35,8 @@ GAME_HELP=('In Star Citizen, set Game Telemetry to Yes and Local Services Access
            'here. It is stored encrypted for your Windows account and goes only to the game on this PC.')
 
 
-class Answers(QObject):found=Signal(list,str)
+class Answers(QObject):
+    found=Signal(list,str);looked=Signal(object,str);fetched=Signal(object,str);share=Signal(float)
 
 
 class Wheel(QObject):
@@ -64,10 +67,11 @@ class Preview(QWidget):
 
 
 class Window(QWidget):
-    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find):
+    def __init__(self,data=None,*,sync=Rig,watch=Watch,find=govee_lan.find,update=updates):
         super().__init__();self.data=data or settings.folder();self.saved=settings.load(self.data);self.lights=self.saved['lights'] or [dict(settings.LIGHT)];self.index=0;self.make_sync,self.make_watch,self.find=sync,watch,find
-        self.sync=self.watch=None;self.searching=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
-        self.answers=Answers(self);self.answers.found.connect(self.found);self.wheel=Wheel(self);self.build();self.fill()
+        self.sync=self.watch=None;self.searching=False;self.updates=update;self.update_ready=None;self.updating=self.closing=False;self.setWindowTitle('Dreamview');self.setStyleSheet(STYLE);self.resize(720,860)
+        self.answers=Answers(self);self.answers.found.connect(self.found);self.answers.looked.connect(self.looked);self.answers.fetched.connect(self.fetched)
+        self.answers.share.connect(lambda share:self.update_note.setText(f'Downloading, {share:.0%}'));self.wheel=Wheel(self);self.build();self.fill()
         self.timer=QTimer(self);self.timer.setInterval(66);self.timer.timeout.connect(self.tick);self.timer.start()
         # Typing an address or dragging a slider makes many changes; act on the last one.
         self.later=QTimer(self);self.later.setSingleShot(True);self.later.setInterval(400);self.later.timeout.connect(self.apply)
@@ -87,6 +91,7 @@ class Window(QWidget):
         page=QWidget();area.setWidget(page);self.column=QVBoxLayout(page);self.column.setContentsMargins(22,18,22,22);self.column.setSpacing(14)
         top=QHBoxLayout();title=QLabel('Dreamview');title.setObjectName('title');top.addWidget(title);top.addWidget(self.note(VERSION));top.addStretch(1)
         self.power=QPushButton();self.power.setObjectName('main');self.power.setCheckable(True);top.addWidget(self.power);self.column.addLayout(top)
+        self.offer=QPushButton();self.offer.setObjectName('main');self.offer.hide();self.column.addWidget(self.offer)
         self.status=self.note();self.column.addWidget(self.status);self.preview=Preview();self.column.addWidget(self.preview)
 
         form=self.card('Your lights');self.seek=QPushButton('Find my lights');form.addRow(self.seek)
@@ -119,7 +124,10 @@ class Window(QWidget):
         form=self.card('Star Citizen');self.secret=QLineEdit();self.secret.setEchoMode(QLineEdit.EchoMode.Password);self.secret.setMaxLength(128)
         self.secret.setPlaceholderText('Game Telemetry Passphrase');form.addRow('Passphrase',self.secret)
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
-        self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP));self.column.addStretch(1)
+        self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
+
+        form=self.card('Updates');self.seek_update=QPushButton('Check for updates');form.addRow(self.seek_update)
+        self.update_note=self.note('This is version '+VERSION+'. Dreamview looks for a new one on GitHub when it opens.');form.addRow(self.update_note);self.column.addStretch(1)
         for widget in (*self.findChildren(QComboBox),self.segments,self.brightness):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
 
     def fill(self):
@@ -133,7 +141,7 @@ class Window(QWidget):
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction):box.currentIndexChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.seek_update.clicked.connect(self.look_for_update);self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -267,6 +275,30 @@ class Window(QWidget):
         count=len(rows);self.light_note.setText('Found. Press Test to see it light up.' if count==1 else
             f'Found {count} lights. Choose one under Light and press Test to see which it is, then set its name, screen and layout. Repeat for the others.')
 
+    # Updates -----------------------------------------------------------------------------------------------------
+    def look_for_update(self):
+        self.seek_update.setEnabled(False);self.update_note.setText('Looking...');self.updates.later(self.updates.look,self.answers.looked.emit)
+
+    def looked(self,update,problem):
+        self.seek_update.setEnabled(True);self.update_ready=update
+        self.update_note.setText(problem or (f'Version {update.version} is ready.' if update else 'Version '+VERSION+' is the newest.'))
+        self.offer.setVisible(update is not None)
+        if update:self.offer.setText(f'Update to {update.version}')
+
+    def update_now(self):
+        if self.updating or self.update_ready is None:return
+        self.updating=True;self.offer.setEnabled(False);self.seek_update.setEnabled(False);self.offer.setText('Updating. Dreamview closes and opens again by itself.');update=self.update_ready
+        def work():return self.updates.download(update,self.data,self.answers.share.emit,stopped=lambda:self.closing)
+        self.updates.later(work,self.answers.fetched.emit)
+
+    def fetched(self,path,problem):
+        if self.closing:return
+        if not problem:
+            try:self.updates.install(path)
+            except updates.UpdateError as exc:problem=str(exc)
+        if not problem:self.close();return
+        self.updating=False;self.offer.setEnabled(True);self.looked(self.update_ready,problem)
+
     # The passphrase ----------------------------------------------------------------------------------------------
     def keep_secret(self):
         """On Enter, on leaving the field, on the button and on closing the window, so that a pasted passphrase is never lost."""
@@ -294,18 +326,30 @@ class Window(QWidget):
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         self.game_note.setText('Passphrase saved. '+self.watch.status if self.watch is not None else 'Passphrase saved. Connects when the lights are on.' if has else 'No passphrase saved, so no missile warning.')
 
-    def closeEvent(self,event):self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
+    def closeEvent(self,event):self.closing=True;self.keep_secret();self.timer.stop();self.later.stop();self.halt();super().closeEvent(event)
 
 
-def icon():
-    pix=QPixmap(64,64);pix.fill(Qt.GlobalColor.transparent);p=QPainter(pix);p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(QPen(QColor('#b79be6'),7));p.setBrush(QColor('#18181b'));p.drawRoundedRect(QRectF(6,14,52,36),7,7);p.end();return QIcon(pix)
+def icon():return QIcon(str(Path(__file__).with_name('icon.ico')))
+
+
+def mark_running():
+    """A name the installer looks for, so that it never replaces the program while it is open (installer/dreamview.iss)."""
+    if os.name!='nt':return None
+    import ctypes
+    make=ctypes.WinDLL('kernel32').CreateMutexW;make.argtypes=[ctypes.c_void_p,ctypes.c_int32,ctypes.c_wchar_p];make.restype=ctypes.c_void_p
+    return make(None,0,'Dreamview-running')
 
 
 def main(smoke=False):
     app=QApplication([]);app.setApplicationName('Dreamview');app.setWindowIcon(icon());data=settings.folder();data.mkdir(parents=True,exist_ok=True)
+    running=mark_running()  # noqa: F841  held until the program ends
     lock=QLockFile(str(data/'running.lock'));lock.setStaleLockTime(0)
     if not lock.tryLock(100):QMessageBox.information(None,'Dreamview','Dreamview is already open.');return 1
     window=Window(data);window.show()
-    if smoke:QTimer.singleShot(1500,window.close)
+    if smoke:
+        if app.windowIcon().isNull():return 3
+        QTimer.singleShot(int(os.environ.get('DREAMVIEW_SMOKE_MS') or 1500),window.close)
+    else:
+        updates.tidy(data)
+        if updates.packaged():window.look_for_update()
     return app.exec()

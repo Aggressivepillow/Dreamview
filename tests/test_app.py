@@ -13,7 +13,7 @@ import grpc
 from PySide6.QtWidgets import QApplication
 
 from dreamview import game_telemetry as t
-from dreamview import passphrase_store,settings
+from dreamview import passphrase_store,settings,updates
 from dreamview.window import Window
 
 APP=QApplication.instance() or QApplication([])
@@ -154,6 +154,22 @@ class Windowed(unittest.TestCase):
         w.keep.click();self.assertEqual(passphrase_store.load(self.dir),'by-closing')
         for file in self.dir.iterdir():self.assertNotIn(b'by-closing',file.read_bytes())
         w.forget.click();self.assertFalse(path.exists())
+
+    def test_update_in_one_click(self):
+        w=self.w;self.assertTrue(w.offer.isHidden());w.looked(None,'');self.assertIn('is the newest',w.update_note.text());self.assertTrue(w.offer.isHidden())
+        new=updates.Update('9.0.0','u','0'*64,1);ran=[]
+        def wait():
+            end=time.monotonic()+5
+            while w.updating and not w.closing and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
+        with patch.object(updates,'look',lambda:new):
+            w.look_for_update();end=time.monotonic()+5
+            while w.update_ready is None and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
+        self.assertFalse(w.offer.isHidden());self.assertEqual(w.offer.text(),'Update to 9.0.0')
+        def broken(*a,**k):raise updates.UpdateError('The download stopped. Try again.')
+        with patch.object(updates,'download',broken),patch.object(updates,'install',ran.append):
+            w.offer.click();wait();self.assertEqual(ran,[]);self.assertIn('download stopped',w.update_note.text());self.assertTrue(w.offer.isEnabled())
+        with patch.object(updates,'download',lambda *a,**k:'setup'),patch.object(updates,'install',ran.append):w.offer.click();wait()
+        self.assertEqual(ran,['setup']);self.assertTrue(w.closing)
 
     def test_a_bad_passphrase_is_not_kept(self):
         self.w.secret.setText('é');self.w.keep.click();self.assertIn('not a passphrase',self.w.game_note.text());self.assertEqual(self.w.secret.text(),'')
