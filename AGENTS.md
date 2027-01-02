@@ -12,6 +12,6 @@ Read `docs/HANDOFF.md` first and update it in the same pull request. One branch 
 - **Flashing:** keep the red under 3 flashes a second, with the steady choice.
 - **Updates:** raise `VERSION` in every pull request that changes the app. Merging it to main publishes that version to installed copies.
   Never touch `%LOCALAPPDATA%\Dreamview` from the installer.
-- No GPL code. Python 3.12, no new dependency without a clear reason.
+- No GPL code in this repository. The installer carries ClosedRGB's pinned release and its source as a separate program (`installer/engine.ps1`). Python 3.12, no new dependency without a clear reason.
 - Match the dense style. Logic stays out of `window.py`. Run `python -m unittest discover -s tests` before a commit.
 - Say what was really tested. A stand-in or CI is not the owner's light, PC or game.

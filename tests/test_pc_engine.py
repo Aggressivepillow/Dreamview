@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from dreamview import pc_engine as e
 from dreamview import updates as u
@@ -27,6 +28,14 @@ def github(body,said):return lambda url:io.BytesIO(json.dumps(said).encode() if 
 
 
 class Engine(unittest.TestCase):
+    def test_the_copy_that_came_with_dreamview_needs_no_download(self):
+        app=Path(tempfile.mkdtemp());(app/'pc-engine').mkdir();(app/'pc-engine'/e.INSTALLER).write_text('x')
+        def offline(url):raise AssertionError('went online')
+        with patch.object(e.sys,'frozen',True,create=True),patch.object(e.sys,'executable',str(app/'Dreamview.exe')):
+            self.assertEqual(e.fetch(app,get=offline),app/'pc-engine'/e.INSTALLER)
+            (app/'pc-engine'/e.INSTALLER).unlink();self.assertIsNone(e.bundled())
+        self.assertIsNone(e.bundled())
+
     def test_downloads_checks_and_unpacks(self):
         body=zipped('install.bat','ClosedRGB_GUI.exe')
         with tempfile.TemporaryDirectory() as d:

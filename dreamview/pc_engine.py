@@ -1,12 +1,14 @@
-"""The PC engine: ClosedRGB, a separate GPL program, which drives the PC's own lights. Dreamview fetches its release and starts its installer.
+"""The PC engine: ClosedRGB, a separate GPL program, which drives the PC's own lights. Dreamview's installer carries its release (installer/engine.ps1)
+and this starts its installer.
 
-Like updates.py it uses only GitHub's releases, only after a click, and only a file whose SHA-256 matches what GitHub lists. Nothing is installed
+Without that copy, as when run from source, it is fetched. Like updates.py that uses only GitHub's releases, only after a click, and only a file whose SHA-256 matches what GitHub lists. Nothing is installed
 quietly: ClosedRGB's install.bat says what it will change and waits for a key, and Windows asks before it gets administrator rights. It lives in
 Program Files, never among Dreamview's own files, because it runs with those rights. Source: https://github.com/Aggressivepillow/ClosedRGB
 """
 import json
 import os
 import shutil
+import sys
 import zipfile
 from pathlib import Path
 
@@ -27,6 +29,13 @@ def installed():
     if os.name!='nt' or not base:return None
     folder=Path(base)/'ClosedRGB'
     return folder if (folder/'ClosedRGB_Background.exe').is_file() else None
+
+
+def bundled():
+    """install.bat of the engine that came in Dreamview's own download, else None."""
+    if not getattr(sys,'frozen',False):return None
+    path=Path(sys.executable).parent/'pc-engine'/INSTALLER
+    return path if path.is_file() else None
 
 
 def release(data):
@@ -52,7 +61,9 @@ def unpack(archive,folder):
 
 
 def fetch(data,progress=lambda share:None,get=u.fetch,stopped=lambda:False):
-    """Download, check and unpack. The path of the installer."""
+    """The path of the installer: the one that came with Dreamview, else downloaded, checked and unpacked."""
+    path=bundled()
+    if path:return path
     try:
         with get(LATEST) as r:update=release(json.loads(r.read(1024*1024)))
     except OSError as exc:raise u.UpdateError('Could not reach GitHub.') from exc

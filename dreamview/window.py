@@ -384,7 +384,7 @@ class Window(QWidget):
 
     def get_engine(self):
         if self.fetching:return
-        self.fetching=True;self.add_engine.setEnabled(False);self.say_engine('Downloading...')
+        self.fetching=True;self.add_engine.setEnabled(False);self.say_engine('Getting it ready...')
         def work():return self.engine.fetch(self.data,stopped=lambda:self.closing)
         self.updates.later(work,self.answers.engine.emit)
 

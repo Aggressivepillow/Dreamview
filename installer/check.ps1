@@ -14,6 +14,9 @@ New-Item -ItemType Directory -Force $data | Out-Null; Set-Content "$data\setting
 
 Need ((Run $Setup $quiet) -eq 0) 'installs without an administrator'
 Need (Test-Path $exe) 'program is in place'
+foreach ($file in 'install.bat','ClosedRGB_Background.exe','LICENSE','SOURCE.txt','source\ClosedRGB-source.zip','source\PawnIO.Modules-source.zip') {
+  Need (Test-Path "$app\pc-engine\$file") "PC engine has $file"
+}
 $shell=New-Object -ComObject WScript.Shell
 foreach ($folder in 'Desktop','Programs') {
   $link=Join-Path ([Environment]::GetFolderPath($folder)) 'Dreamview.lnk'
@@ -45,3 +48,4 @@ Start-Sleep 3
 Need (-not (Test-Path $exe)) 'program is gone'
 Need (-not (Get-ItemProperty $run).Dreamview -and (Get-ItemProperty $run).Other -eq 'y') 'no longer starts with Windows, other programs still do'
 Need (Test-Path "$data\settings.json") 'settings stay after removal'
+Need (Test-Path "$app\pc-engine\uninstall.bat") 'the PC engine can still be removed'
