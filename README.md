@@ -25,7 +25,7 @@ is receiving under the passphrase.
 
 **PC lights:** press **Add PC lights** in Dreamview. This installs the PC engine, [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) (free
 software under the GPL, with its own license), which asks for administrator rights. Save your startup lighting in **Open PC lighting settings**. The
-lights then follow the colors of your game and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then
+lights then follow the colors of Star Citizen (or of any game, if you switch that limit off) and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then
 yellow and red). Each has its own switch. Removing Dreamview leaves the engine installed; its `uninstall.bat` is in
 `%LOCALAPPDATA%\Dreamview\pc-engine\files`.
 

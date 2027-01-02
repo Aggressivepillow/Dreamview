@@ -103,11 +103,12 @@ class Places(unittest.TestCase):
 
 class Games(unittest.TestCase):
     def test_what_counts_as_a_game(self):
-        from dreamview.screen_capture import Rect,judge
+        from dreamview.screen_capture import Rect,judge,filling
         screen=Rect(0,0,5120,2160);game=(Rect(0,0,5120,2160),'waApplication Window','World of Warcraft',7);desktop=(Rect(0,0,5120,2160),'Progman','Program Manager',1)
         chat=(Rect(100,100,1300,900),'Chrome_WidgetWin_1','Chat',8);browser=(Rect(-8,-8,5128,2120),'Chrome_WidgetWin_1','Browser',9);short=(Rect(0,0,5120,2159),'x','Game',7)
         for found in ([game,desktop],[chat,game],[short,desktop],[(Rect(0,0,5000,2000),'Qt','Dreamview',5),game]):self.assertEqual(judge(screen,found,5),(True,''))
         for found in ([desktop],[chat,desktop],[browser,game],[(Rect(5120,0,7680,1440),'x','Other screen',7),desktop]):self.assertFalse(judge(screen,found,5)[0])
+        self.assertEqual((filling(screen,[desktop,chat,game],5),filling(screen,[desktop,chat],5)),(7,None))
         self.assertIn('Browser (5136 x 2128 on a 5120 x 2160 screen)',judge(screen,[browser],5)[1])
 
 

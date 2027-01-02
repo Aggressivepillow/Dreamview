@@ -21,6 +21,7 @@ REPEAT=0.5             # a still picture is sent again this often
 TEST=8.0
 GLIDE=0.4
 SETTLE=30.0            # a still color is repeated this long, then left alone so that the phone app or a voice assistant can change it
+STAR_CITIZEN='starcitizen.exe'
 RESTING=(255,190,120)  # a light that can't stream does not go back to its own colour by itself; leave it a warm white
 
 
@@ -59,6 +60,11 @@ def windows_screen(at):
 def windows_filled(at):
     from .screen_capture import filled
     return filled(*at)
+
+
+def windows_program(at):
+    from .screen_capture import program
+    return program(*at)
 
 
 class Screens:
@@ -230,9 +236,10 @@ class Sync:
 
 class Rig:
     """All the lights, on one thread. A light that fails does not stop the others."""
-    def __init__(self,configs,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic):
+    def __init__(self,configs,*,light=govee_lan.Light,screen=windows_screen,filled=windows_filled,clock=time.monotonic,program=windows_program):
         self.configs=list(configs);self.clock=clock;self.screens=Screens(screen);self.lamps=[];self.wake=threading.Event();self.readings={};self.read_at=0.0;self.ending=False;self.thread=None
         self.pc=None;self.pc_warning=self.pc_colors=self.pc_shields=self.pc_turned=False;self.warned=self.began=self.game_color=None          # the PC's own lights (pc_link.py)
+        self.pc_only_sc=False;self.program=program;self.playing={}          # screen: (when looked, whether Star Citizen fills it)
         try:
             for c in self.configs:self.lamps.append(Sync(c,light=light,screen=self.screens.open,filled=filled,clock=clock))
         except BaseException:
@@ -287,6 +294,12 @@ class Rig:
         if self.pc is None:return pause
         return min(pause,1/FPS if self.feed(now) else IDLE)          # the PC goes back to its own lighting if not told for a while
 
+    def star_citizen(self,at,now):
+        looked,yes=self.playing.get(at,(None,False))
+        if looked is None or now-looked>=LOOK:
+            yes=self.program(at)==STAR_CITIZEN;self.playing[at]=now,yes
+        return yes
+
     def shields(self,now):
         """(color, 0 to 1) for the RAM's bar: blue, then yellow and red as a light's bar would be. None when not flying."""
         value=self.readings.get('shields')
@@ -301,8 +314,10 @@ class Rig:
         elif self.began is None:self.began=now
         if red:
             c=self.configs[0];self.pc.show(colors.finished([colors.alarm(now-self.began,c.steady)],c.brightness)[0],True);return True
-        seen=[c for x in self.lamps if x.source=='screen' and x.out for c in x.out]
-        if seen:self.game_color=tuple(round(sum(c[i] for c in seen)/len(seen)) for i in range(3))
+        matching=[x for x in self.lamps if x.source=='screen' and x.out]
+        if matching:
+            seen=[c for x in matching if not self.pc_only_sc or self.star_citizen(x.config.screen,now) for c in x.out]
+            self.game_color=tuple(round(sum(c[i] for c in seen)/len(seen)) for i in range(3)) if seen else None
         elif not any(x.source in ('missile','gauge') and x.out for x in self.lamps):self.game_color=None          # a warning on the other lights only is not the end of the game
         color=self.game_color if self.pc_colors else None;bar=self.shields(now)
         if color is None and bar is None:self.pc.clear()
