@@ -17,7 +17,7 @@ DEVICES={'X870E AORUS PRO X3D ICE':'Motherboard headers','X870E onboard LEDs (ch
          'ENE DRAM (0x70)':'RAM stick 1','ENE DRAM (0x71)':'RAM stick 2','ENE DRAM (0x72)':'RAM stick 3','ENE DRAM (0x73)':'RAM stick 4',
          'Corsair Commander Core XT':'Commander Core XT (pump and fans)'}
 SCREEN_DEVICE='ASUS Ryujin LCD'          # takes no color
-SCREENS={'off':'Left to other programs','text':'Text page','stream':'ClosedRGB live screen'}
+SCREENS={'off':'Left to other programs','text':'Text page','stream':'Live screen: CPU temperature, speed and load'}
 PURPLE,WHITE,TURQUOISE=(128,0,255),(255,255,255),(64,224,208)
 # name: color, speed, palette; as the engine has them built in.
 EFFECTS={'Static':((114,140,217),1.0,()),'Breathing':(WHITE,1.0,()),'Color Cycle':((255,0,0),0.5,()),'Starlight':(WHITE,1.5,()),
@@ -180,6 +180,36 @@ class Store:
     def set_screen(self,mode):
         if mode not in SCREENS:raise ValueError('mode')
         write(self.folder/'ryujin-lcd.txt',mode+'\n')
+
+    def preset_path(self,name):
+        if not safe_name(name):raise ValueError('name')
+        return self.folder/'presets'/'effects'/(name+'.epreset')
+
+    def presets(self):
+        try:return sorted((p.stem for p in (self.folder/'presets'/'effects').glob('*.epreset') if safe_name(p.stem)),key=str.lower)
+        except OSError:return []
+
+    def save_preset(self,name,x):
+        """One effect and its settings, in the engine's own preset file (which has no place for an effect's color list)."""
+        write(self.preset_path(name),'\n'.join([name,x.effect,*(f'{v:g}' for v in (x.brightness,x.hue,x.saturation,x.speed)),'1' if x.reverse else '0',
+                                                ' '.join(map(str,x.color))])+'\n')
+
+    def load_preset(self,name):
+        lines=read(self.preset_path(name)).split('\n')
+        if len(lines)<7:raise ValueError('preset')
+        effect=next((e for e in EFFECTS if e.lower()==lines[1].strip().lower()),'Static')
+        brightness,hue,saturation,speed=(float(v) for v in lines[2:6]);made=look(effect)
+        color=rgb(lines[7].split()) if len(lines)>7 and len(lines[7].split())==3 else made.color
+        return replace(made,color=color,brightness=max(0.0,min(1.0,brightness)),hue=max(0.0,min(1.0,hue)),saturation=max(0.0,min(1.0,saturation)),
+                       speed=max(0.0,min(100.0,speed)),reverse=lines[6].strip()=='1')
+
+    def log(self,lines=200):
+        """The end of the engine's own log."""
+        try:
+            with (self.folder/'background.log').open('rb') as f:
+                f.seek(0,2);f.seek(max(0,f.tell()-64*1024));raw=f.read()
+        except OSError:return ''
+        return '\n'.join(raw.decode('utf-8','replace').splitlines()[-lines:])
 
     def reconnect(self):write(self.folder/'reconnect.request',f'{time.time_ns()//1000}\n')
 

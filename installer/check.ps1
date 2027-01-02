@@ -14,7 +14,8 @@ New-Item -ItemType Directory -Force $data | Out-Null; Set-Content "$data\setting
 
 Need ((Run $Setup $quiet) -eq 0) 'installs without an administrator'
 Need (Test-Path $exe) 'program is in place'
-foreach ($file in 'install.bat','ClosedRGB_Background.exe','LICENSE','SOURCE.txt','source\ClosedRGB-source.zip','source\PawnIO.Modules-source.zip') {
+Need (-not (Test-Path "$app\pc-engine\ClosedRGB_GUI.exe")) 'no second window comes with it'
+foreach ($file in 'headless','install.bat','ClosedRGB_Background.exe','LICENSE','SOURCE.txt','source\ClosedRGB-source.zip','source\PawnIO.Modules-source.zip') {
   Need (Test-Path "$app\pc-engine\$file") "PC engine has $file"
 }
 $shell=New-Object -ComObject WScript.Shell

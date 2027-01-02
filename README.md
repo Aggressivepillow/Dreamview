@@ -23,14 +23,12 @@ whole ship, not the hull alone, and does not say which colors its own screen wou
 screen it drains from the top down, a strip from right to left. Dreamview shows the numbers it
 is receiving under the passphrase.
 
-**PC lights:** press **Add PC lights** in Dreamview (**Update the PC engine** if you have it). This installs the PC engine,
-[ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) (free software under the GPL, with its own license), which comes in Dreamview's own
-download with its source and asks for administrator rights once. Dreamview then has the controls: **PC lighting** (effect, colors,
-speed and brightness for all devices or one, then **Apply to my PC**), **Cooler screen** and **PC lighting profiles** (save, load, back up, reconnect).
-Fan speeds, water temperatures, the cooler screen preview and the engine's log are still only in ClosedRGB's own window, which Dreamview can open. The
-lights then follow the colors of Star Citizen (or of any game, if you switch that limit off) and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then
-yellow and red). Each has its own switch. Removing Dreamview leaves the engine installed; its `uninstall.bat` stays in
-`%LOCALAPPDATA%\Programs\Dreamview\pc-engine`.
+**PC lights:** press **Add PC lights** in Dreamview (**Update the PC engine** if you have it). The PC engine, [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB)
+(free software under the GPL, with its own license), comes in Dreamview's own download with its source and asks for administrator rights once. It has no
+window or tray icon of its own: Dreamview has **PC lighting** (effect, colors, speed and brightness for all devices or one, then **Apply to my PC**, and effect
+presets), **Cooler screen** with a live preview, **Temperatures and fans**, and **PC lighting profiles** (save, load, back up, reconnect, the engine's log).
+The lights follow the colors of Star Citizen (or of any game, if you switch that limit off) and pulse red on a missile warning, and the RAM can show your
+ship shields as a level bar. Removing Dreamview leaves the engine installed; its `uninstall.bat` stays in `%LOCALAPPDATA%\Programs\Dreamview\pc-engine`.
 
 **Brighter, stronger colors:** under *What linked lights do*, move **Color punch in games** to the right.
 

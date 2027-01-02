@@ -20,7 +20,7 @@ DOWNLOADS=f'https://github.com/{REPO}/releases/download/'
 OLDEST=(1,1,0)          # the first that follows Dreamview
 MOST=100*1024*1024      # unpacked
 INSTALLER='install.bat'
-WINDOW='ClosedRGB_GUI.exe'
+WINDOW='ClosedRGB_GUI.exe'          # the engine's own window, which Dreamview's copy leaves out and takes away
 
 
 def installed():
@@ -36,6 +36,12 @@ def bundled():
     if not getattr(sys,'frozen',False):return None
     path=Path(sys.executable).parent/'pc-engine'/INSTALLER
     return path if path.is_file() else None
+
+
+def has_window():
+    """Whether the installed engine still has its own window, and so its own tray icon."""
+    folder=installed()
+    return folder is not None and (folder/WINDOW).is_file()
 
 
 def release(data):
@@ -76,7 +82,7 @@ def fetch(data,progress=lambda share:None,get=u.fetch,stopped=lambda:False):
 
 
 def start(path):
-    """Open the installer, or ClosedRGB's window, as a double click would: without administrator rights."""
+    """Open the installer as a double click would: without administrator rights."""
     if os.name!='nt':raise u.UpdateError('This needs Windows.')
     os.environ['PYINSTALLER_RESET_ENVIRONMENT']='1'
     try:os.startfile(str(path),cwd=str(Path(path).parent))
