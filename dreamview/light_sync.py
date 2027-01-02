@@ -48,6 +48,7 @@ class Config:
     red:int=40                  # and below this red
     bar:bool=False              # a level bar in bar_color while there is a reading, not only a color when it is low
     bar_color:tuple=(0,80,255)
+    punch:int=0                 # 0 to 100: how much stronger and brighter than the screen's own colors
 
 
 def windows_screen(at):
@@ -193,7 +194,7 @@ class Sync:
         if picture is None:return None
         w,h,data=picture
         if self.shape!=(w,h) or self.places is None:self.shape=(w,h);self.places=colors.zones(self.route,self.config.segments,w,h)
-        return colors.averages(data,self.places)
+        return colors.averages(data,self.places,self.config.punch/100)
 
     def take(self,now,streams):
         """Switch the light on and into streaming. Commands sent back to back get lost, and so does a single start at times."""

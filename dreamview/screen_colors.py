@@ -12,6 +12,8 @@ CORNERS=('bottom left','top left','top right','bottom right')     # clockwise, s
 CLOCKWISE=('left','top','right','bottom')                          # the side that starts at each of those corners
 DEPTH=0.2          # how far in from the edge to look, as a share of the screen height
 VIVID=1.35         # averages look washed out on a wall
+PUNCHY=2.6         # and this much at full punch,
+LIFT=0.35          # when a dim color is also raised toward full strength: the power of its strongest channel, 1 leaves it
 DARK,LIT=16,56     # an LED shows a faint tint as a clear color: off up to DARK (strongest channel of 255), in full from LIT
 RED=(255,0,0)
 PULSE_HZ=1.5       # flashes a second. The accessibility limit for flashing is 3; keep this well under it.
@@ -102,16 +104,22 @@ def vivid(r,g,b,amount=VIVID):
     return tuple(max(0.0,min(255.0,grey+(v-grey)*amount)) for v in (r,g,b))
 
 
-def shade(r,g,b):
-    """The light's color for an average of the screen. Near black it fades out, and its tint is not strengthened."""
+def shade(r,g,b,punch=0.0):
+    """The light's color for an average of the screen. Near black it fades out, and its tint is not strengthened.
+
+    punch, 0 to 1, makes colors stronger and dim ones brighter.
+    """
     top=max(r,g,b);k=max(0.0,min(1.0,(top-DARK)/(LIT-DARK)))
-    return tuple(v*k for v in vivid(r,g,b,1+(VIVID-1)*k))
+    color=vivid(r,g,b,1+(VIVID+(PUNCHY-VIVID)*punch-1)*k);top=max(color)
+    if punch and top>0:
+        raised=255*(top/255)**(1-(1-LIFT)*punch)/top;color=tuple(v*raised for v in color)
+    return tuple(v*k for v in color)
 
 
-def averages(data,places):
+def averages(data,places,punch=0.0):
     out=[]
     for spots in places:
-        n=len(spots);out.append(shade(sum(data[i+2] for i in spots)/n,sum(data[i+1] for i in spots)/n,sum(data[i] for i in spots)/n))
+        n=len(spots);out.append(shade(sum(data[i+2] for i in spots)/n,sum(data[i+1] for i in spots)/n,sum(data[i] for i in spots)/n,punch))
     return out
 
 

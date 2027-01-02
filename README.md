@@ -5,7 +5,7 @@ yellow or red as your ship is damaged or runs low.
 It talks to the light over your own network. It needs no Govee PC software, account or cloud; the internet is only used to look for updates. Personal project, not made or endorsed by
 Govee or Cloud Imperium Games.
 
-> **Status: 0.9.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
+> **Status: 0.12.0.** Finding a real light works. Showing colors on one, and playing with it, are not confirmed yet.
 
 ## Set up
 
@@ -28,6 +28,8 @@ software under the GPL, with its own license), which asks for administrator righ
 lights then follow the colors of your game and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then
 yellow and red). Each has its own switch. Removing Dreamview leaves the engine installed; its `uninstall.bat` is in
 `%LOCALAPPDATA%\Dreamview\pc-engine\files`.
+
+**Brighter, stronger colors:** under *What linked lights do*, move **Color punch in games** to the right.
 
 **Start with Windows:** on at first, and it opens in the tray, next to the clock. Switch it off at the bottom of Dreamview. Uninstalling removes it too.
 

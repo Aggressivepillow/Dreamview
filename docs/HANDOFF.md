@@ -1,6 +1,6 @@
 # Handoff
 
-State as of 2027-01-01, version 0.11.0. This repository is public: never put names, addresses, device ids or secrets in it.
+State as of 2027-01-01, version 0.12.0. This repository is public: never put names, addresses, device ids or secrets in it.
 
 **Objective:** Govee lights that match the game on screen and pulse red on a missile warning and turn yellow or red on low ship readings, without Govee's software. Separate from the
 owner's other app, Nexus, by their request (2026-12-31).
@@ -55,6 +55,9 @@ opens its window from the PC lights card (`pc_engine.py`; needs a ClosedRGB rele
 **PC lights (0.10.0):** OpenRGB was replaced by ClosedRGB (its `include/GameLink.h` has the block's layout; needs ClosedRGB 1.1.0). The game color is the average of
 what linked lights take from the screen, so it needs screen matching on. Switches for colors, missile and
 the RAM shield bar (`Rig.shields`, the same default thresholds as the Govee bar; which end of a stick is the bottom is unknown, hence a switch). Not tried on the owner's PC.
+
+**Color punch (0.12.0):** the owner wanted game colors more in your face with brightness at maximum. A slider (default 50) strengthens color and raises dim ones; near black still
+fades to off. Not seen on their lights.
 
 **Settings:** each light has its own name, address, screen, layout and sections; the rest is shared. A 0.1.0 file is read as one light. The light's
 own id is saved on the PC only, so a new address from the router keeps its choices.

@@ -150,6 +150,8 @@ class Window(QWidget):
         self.missile=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.missile)
         self.steady=QCheckBox('Steady red instead of a pulse');form.addRow(self.steady)
         self.brightness=QSlider(Qt.Orientation.Horizontal);self.brightness.setRange(5,100);self.brightness.setAccessibleName('Brightness');form.addRow('Brightness, all lights',self.brightness)
+        self.punch=QSlider(Qt.Orientation.Horizontal);self.punch.setRange(0,100);self.punch.setAccessibleName('Color punch');form.addRow('Color punch in games',self.punch)
+        form.addRow(self.note('Left is close to the screen. Right is stronger colors, and dim scenes come out brighter.'))
 
         form=self.card('Where this light is');self.mounted=self.note();form.addRow(self.mounted);self.test=QPushButton('Test this light for 8 seconds');form.addRow(self.test)
         form.addRow(self.note('The test shows left red, top green, right blue and bottom white. A strip shows its left half red and its right half blue. '
@@ -180,7 +182,7 @@ class Window(QWidget):
         form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, in the tray');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
         self.close_to_tray=QCheckBox('Closing the window keeps Dreamview running next to the clock');form.addRow(self.close_to_tray)
         form.addRow(self.note('Dreamview also looks for a new version by itself when it opens and twice a day.'));self.column.addStretch(1)
-        for widget in (*self.findChildren(QComboBox),self.segments,self.yellow,self.red,self.brightness,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
+        for widget in (*self.findChildren(QComboBox),self.segments,self.yellow,self.red,self.brightness,self.punch,self.speed):widget.setFocusPolicy(Qt.FocusPolicy.StrongFocus);widget.installEventFilter(self.wheel)
 
     def swatch(self,name):
         """A button that shows a color and opens Windows' color picker."""
@@ -199,12 +201,12 @@ class Window(QWidget):
             g=screen.geometry();r=screen.devicePixelRatio();main=screen is QGuiApplication.primaryScreen()
             self.screen.addItem(f'{screen.name() or "Screen"} ({round(g.width()*r)} x {round(g.height()*r)}){", main" if main else ""}',screen.name())
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
-        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.autostart.setChecked(s['autostart']);self.close_to_tray.setChecked(s['close_to_tray']);self.pc_lights.setChecked(s['pc_lights']);self.pc_colors.setChecked(s['pc_colors']);self.pc_shields.setChecked(s['pc_shields']);self.pc_turned.setChecked(s['pc_turned']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
+        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.punch.setValue(s['punch']);self.autostart.setChecked(s['autostart']);self.close_to_tray.setChecked(s['close_to_tray']);self.pc_lights.setChecked(s['pc_lights']);self.pc_colors.setChecked(s['pc_colors']);self.pc_shields.setChecked(s['pc_shields']);self.pc_turned.setChecked(s['pc_turned']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
         for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest,self.bar,self.pc_lights,self.pc_colors,self.pc_shields,self.pc_turned):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect,self.warns):box.currentIndexChanged.connect(self.change)
         self.yellow.valueChanged.connect(self.change);self.red.valueChanged.connect(self.change)
-        self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
+        self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.punch.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
         self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_test.clicked.connect(self.test_pc);self.bar_test.clicked.connect(self.test_bar);self.add_engine.clicked.connect(self.get_engine);self.open_engine.clicked.connect(self.show_engine);self.seek_update.clicked.connect(self.look_for_update);self.close_to_tray.toggled.connect(lambda _:self.save());self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
@@ -272,7 +274,7 @@ class Window(QWidget):
 
     def choices(self):
         return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
-                    steady=self.steady.isChecked(),brightness=self.brightness.value(),autostart=self.autostart.isChecked(),close_to_tray=self.close_to_tray.isChecked(),pc_lights=self.pc_lights.isChecked(),pc_colors=self.pc_colors.isChecked(),pc_shields=self.pc_shields.isChecked(),pc_turned=self.pc_turned.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
+                    steady=self.steady.isChecked(),brightness=self.brightness.value(),punch=self.punch.value(),autostart=self.autostart.isChecked(),close_to_tray=self.close_to_tray.isChecked(),pc_lights=self.pc_lights.isChecked(),pc_colors=self.pc_colors.isChecked(),pc_shields=self.pc_shields.isChecked(),pc_turned=self.pc_turned.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
 
     def configs(self):
         """One Config per light; an address typed twice counts once."""
@@ -283,7 +285,7 @@ class Window(QWidget):
             out.setdefault(x['address'],Config(x['address'],x['segments'],x['layout'],x['corner'],x['clockwise'],(at.x(),at.y()),s['match'],s['missile'],
                                                s['games_only'],x['streams'],s['brightness'],s['steady'],
                                                '' if x['linked'] else x['effect'],effects.rgb(x['color']),effects.rgb(x['color2']),x['speed'],effects.rgb(x['rest_color']) if x['rest'] else None,
-                                               x['warns'],x['yellow'],x['red'],x['bar'],effects.rgb(x['bar_color'])))
+                                               x['warns'],x['yellow'],x['red'],x['bar'],effects.rgb(x['bar_color']),s['punch']))
         return list(out.values())
 
     def save(self):
