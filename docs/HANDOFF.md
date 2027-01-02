@@ -59,6 +59,10 @@ shown only with the engine installed. Apply both shows and saves; the first chan
 `pc_lighting.py` was read back by the engine's real `Profile.cpp` built on Linux. Not tried on the owner's PC. Still only in ClosedRGB's window: fan RPM and
 water temperatures, cooler screen preview, effect presets, log, its experimental options. Those need engine work (readings) or are previews.
 
+**One download (0.15.0, owner: "lets bundle both"):** `installer/engine.ps1` puts the pinned ClosedRGB 1.1.0 release in `{app}\pc-engine` at build time,
+with its source and the PawnIO modules' source (GPL and LGPL), without PawnIO's own installer (its install.bat fetches that only where missing). The button
+runs that copy; running from source still downloads. To ship a newer engine, change the version, SHA-256 and commit in `engine.ps1`. Not tried on the owner's PC.
+
 **PC lights only in Star Citizen (0.13.0, owner's request):** game colors go to the PC only while the front window filling a followed screen is `StarCitizen.exe`
 (process list, the game is not opened). A switch, on by default. Govee lights are unaffected. Not tried with the real game.
 

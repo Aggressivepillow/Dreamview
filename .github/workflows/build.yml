@@ -25,6 +25,8 @@ jobs:
           pyinstaller --noconfirm --windowed --name Dreamview --icon dreamview/icon.ico --add-data "dreamview/icon.ico;dreamview" launch.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item README.md,LICENSE dist/Dreamview; Copy-Item third_party dist/Dreamview/third_party -Recurse
+      - name: PC engine
+        run: ./installer/engine.ps1 -Out dist/Dreamview/pc-engine
       - name: Installer
         run: |
           $find={ Get-Item "C:\Program Files*\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }

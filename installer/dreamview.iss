@@ -33,9 +33,13 @@ Name: desktopicon; Description: "Put an icon on the desktop"
 
 [InstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
+Type: filesandordirs; Name: "{app}\pc-engine"
 
 [Files]
-Source: "..\dist\Dreamview\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\Dreamview\*"; DestDir: "{app}"; Excludes: "\pc-engine\uninstall.bat,\pc-engine\tools\startup_task.ps1"; Flags: ignoreversion recursesubdirs createallsubdirs
+; The PC engine stays installed when Dreamview is removed, so what removes it stays too.
+Source: "..\dist\Dreamview\pc-engine\uninstall.bat"; DestDir: "{app}\pc-engine"; Flags: ignoreversion uninsneveruninstall
+Source: "..\dist\Dreamview\pc-engine\tools\startup_task.ps1"; DestDir: "{app}\pc-engine\tools"; Flags: ignoreversion uninsneveruninstall
 
 [Icons]
 Name: "{autoprograms}\Dreamview"; Filename: "{app}\Dreamview.exe"
