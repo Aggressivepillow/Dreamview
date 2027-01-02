@@ -8,7 +8,7 @@ from PySide6.QtGui import QColor,QGuiApplication,QIcon,QPainter,QPen
 from PySide6.QtWidgets import (QApplication,QCheckBox,QColorDialog,QComboBox,QFormLayout,QFrame,QHBoxLayout,QLabel,QLineEdit,QMenu,QMessageBox,QPushButton,
                                QScrollArea,QSlider,QSpinBox,QSystemTrayIcon,QVBoxLayout,QWidget)
 
-from . import VERSION,effects,govee_lan,passphrase_store,pc_engine,pc_link,settings,startup,updates
+from . import VERSION,effects,govee_lan,passphrase_store,pc_engine,pc_link,pc_panel,settings,startup,updates
 from . import screen_colors as colors
 from .game_telemetry import READINGS,Watch,valid_passphrase
 from .light_sync import Config,Rig
@@ -36,7 +36,7 @@ FIND_HELP=('In the Govee Home phone app, open the light, then its settings, and 
 GAME_HELP=('In Star Citizen, set Game Telemetry to Yes and Local Services Access to Local Only, then copy the Game Telemetry Passphrase and save it '
            'here. It is stored encrypted for your Windows account and goes only to the game on this PC.')
 
-PC_HELP=('Your PC lights are driven by the PC engine (ClosedRGB, free software), which needs saved startup lighting. Game colors are the average of what your linked '
+PC_HELP=('Your PC lights are driven by the PC engine (ClosedRGB, free software), which needs saved startup lighting (press Apply to my PC under PC lighting). Game colors are the average of what your linked '
          'lights take from the screen. The shield bar needs the Star Citizen passphrase below and shows on the RAM only. Your ClosedRGB lighting comes back afterwards. The test works whether or not Dreamview is turned on.')
 
 
@@ -172,13 +172,14 @@ class Window(QWidget):
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
         self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
 
-        form=self.card('PC lights');self.add_engine=QPushButton();self.open_engine=QPushButton('Open PC lighting settings');form.addRow(self.add_engine);form.addRow(self.open_engine)
+        form=self.card('PC lights');self.add_engine=QPushButton();self.open_engine=QPushButton('Open ClosedRGB for fan speeds, screen preview and log');form.addRow(self.add_engine);form.addRow(self.open_engine)
         self.engine_note=self.note();self.engine_note.hide();form.addRow(self.engine_note);self.pc_form=form;self.pc_colors=QCheckBox('Follow the colors of my game');form.addRow(self.pc_colors)
         self.pc_only_sc=QCheckBox('Only in Star Citizen, not in other games');form.addRow(self.pc_only_sc)
         self.pc_lights=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.pc_lights)
         self.pc_shields=QCheckBox('Show my ship shields on the RAM as a level bar');form.addRow(self.pc_shields)
         self.pc_turned=QCheckBox('Fill the RAM bar from the other end');form.addRow(self.pc_turned)
         self.pc_test=QPushButton('Test PC lights for 3 seconds');form.addRow(self.pc_test);self.bar_test=QPushButton('Test the RAM bar: drains in 6 seconds');form.addRow(self.bar_test);self.pc_note=self.note(PC_HELP);form.addRow(self.pc_note)
+        self.lighting=pc_panel.Panel(self)
 
         form=self.card('Dreamview on this PC');self.autostart=QCheckBox('Start with Windows, in the tray');form.addRow(self.autostart);self.start_note=self.note();self.start_note.hide();form.addRow(self.start_note)
         self.close_to_tray=QCheckBox('Closing the window keeps Dreamview running next to the clock');form.addRow(self.close_to_tray)
@@ -394,7 +395,7 @@ class Window(QWidget):
             try:self.engine.start(path)
             except updates.UpdateError as exc:problem=str(exc)
         self.say_engine(problem or 'A black window says what will be installed. Press a key there, then approve Windows\' question. '
-                        'Afterwards, open the PC lighting settings and save your startup lighting if you have none.')
+                        'Afterwards, choose a look under PC lighting and press Apply to my PC.')
 
     def show_engine(self):
         folder=self.engine.installed()
@@ -515,7 +516,7 @@ class Window(QWidget):
         if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None);self.show_sent(lamps)
         self.pc.step()
         installed=self.engine.installed() is not None;listening=self.pc.listening()
-        self.add_engine.setText('Update the PC engine' if installed else 'Add PC lights');self.pc_form.setRowVisible(self.open_engine,installed)
+        self.add_engine.setText('Update the PC engine' if installed else 'Add PC lights');self.pc_form.setRowVisible(self.open_engine,installed);self.lighting.update(installed)
         heard='The PC engine is listening.' if listening else ('The PC engine is not listening: press Update the PC engine, or restart the PC.' if installed else 'The PC engine is not installed.')
         self.pc_note.setText((self.pc.problem or heard)+' '+PC_HELP)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
