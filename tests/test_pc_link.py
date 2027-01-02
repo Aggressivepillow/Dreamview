@@ -58,6 +58,12 @@ class Feeding(unittest.TestCase):
         rig=self.make();self.go(rig,2);color,warning=self.memory.read();self.assertFalse(warning);self.assertGreater(color[0],150);self.assertEqual(color[2],0)
         self.assertEqual(color,rig.lamps[0].out[0]);self.full=False;self.go(rig,1.5);self.assertIsNone(self.memory.read())
 
+    def test_only_star_citizen_when_asked(self):
+        rig=self.make();rig.pc_only_sc=True;front=['wow.exe'];rig.program=lambda at:front[0];self.go(rig,2);self.assertIsNone(self.memory.read());self.assertTrue(rig.lamps[0].out)
+        front[0]='starcitizen.exe';self.go(rig,1.5);self.assertIsNotNone(self.memory.read())
+        front[0]='';self.go(rig,1.5);self.assertIsNone(self.memory.read())
+        rig.warn();self.go(rig,0.1);self.assertTrue(self.memory.read()[1])          # the warning comes from the game itself
+
     def test_warning_over_the_game_color_then_back(self):
         rig=self.make();self.go(rig,2);before=self.memory.read();rig.warn();self.go(rig,0.2);self.assertEqual(self.memory.read(),((255,0,0),True))
         self.go(rig,HOLD+0.5);self.assertEqual(self.memory.read()[1],False);self.assertEqual(self.memory.read()[0][2],before[0][2])

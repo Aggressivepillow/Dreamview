@@ -11,7 +11,7 @@ from .screen_colors import CORNERS,LAYOUTS
 FILE='settings.json'
 LIMIT=64*1024
 MANY=16             # lights
-DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,punch=50,autostart=True,close_to_tray=True,pc_lights=True,pc_colors=True,pc_shields=True,pc_turned=False,lights=[])
+DEFAULTS=dict(on=False,match=True,missile=True,games_only=True,steady=False,brightness=80,punch=50,autostart=True,close_to_tray=True,pc_lights=True,pc_colors=True,pc_only_sc=True,pc_shields=True,pc_turned=False,lights=[])
 LIGHT=dict(name='',address='',model='',device='',segments=10,layout='around',corner='bottom left',clockwise=True,screen='',streams=True,
            linked=True,effect='static',color='#9b00ff',color2='#38b6ff',speed=30,rest=True,rest_color='#00e5c8',
            warns='hull',yellow=75,red=40,bar=False,bar_color='#0050ff')

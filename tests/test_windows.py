@@ -51,6 +51,10 @@ class WindowsTests(unittest.TestCase):
         while got is None and time.monotonic()<end:pool.round+=1;got=one.picture();self.assertIs(two.picture(),got);time.sleep(0.05)
         print('\nTwo lights shared one live screen, picture:',got is not None)
 
+    def test_names_a_running_program(self):
+        self.assertEqual(s.program_name(os.getpid()),Path(sys.executable).name.lower());self.assertEqual(s.program_name(0xfffffffe),'')
+        self.assertIsInstance(s.program(0,0),str)
+
     def test_a_borderless_game_counts(self):
         user=ctypes.WinDLL('user32');user.CreateWindowExW.restype=c_void_p
         user.CreateWindowExW.argtypes=[c_uint32,ctypes.c_wchar_p,ctypes.c_wchar_p,c_uint32]+[ctypes.c_int32]*4+[c_void_p]*4;user.DestroyWindow.argtypes=[c_void_p]

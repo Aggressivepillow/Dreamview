@@ -174,6 +174,7 @@ class Window(QWidget):
 
         form=self.card('PC lights');self.add_engine=QPushButton();self.open_engine=QPushButton('Open PC lighting settings');form.addRow(self.add_engine);form.addRow(self.open_engine)
         self.engine_note=self.note();self.engine_note.hide();form.addRow(self.engine_note);self.pc_form=form;self.pc_colors=QCheckBox('Follow the colors of my game');form.addRow(self.pc_colors)
+        self.pc_only_sc=QCheckBox('Only in Star Citizen, not in other games');form.addRow(self.pc_only_sc)
         self.pc_lights=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.pc_lights)
         self.pc_shields=QCheckBox('Show my ship shields on the RAM as a level bar');form.addRow(self.pc_shields)
         self.pc_turned=QCheckBox('Fill the RAM bar from the other end');form.addRow(self.pc_turned)
@@ -201,9 +202,9 @@ class Window(QWidget):
             g=screen.geometry();r=screen.devicePixelRatio();main=screen is QGuiApplication.primaryScreen()
             self.screen.addItem(f'{screen.name() or "Screen"} ({round(g.width()*r)} x {round(g.height()*r)}){", main" if main else ""}',screen.name())
         self.match.setChecked(s['match']);self.games_only.setChecked(s['games_only'])
-        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.punch.setValue(s['punch']);self.autostart.setChecked(s['autostart']);self.close_to_tray.setChecked(s['close_to_tray']);self.pc_lights.setChecked(s['pc_lights']);self.pc_colors.setChecked(s['pc_colors']);self.pc_shields.setChecked(s['pc_shields']);self.pc_turned.setChecked(s['pc_turned']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
+        self.missile.setChecked(s['missile']);self.steady.setChecked(s['steady']);self.brightness.setValue(s['brightness']);self.punch.setValue(s['punch']);self.autostart.setChecked(s['autostart']);self.close_to_tray.setChecked(s['close_to_tray']);self.pc_lights.setChecked(s['pc_lights']);self.pc_colors.setChecked(s['pc_colors']);self.pc_only_sc.setChecked(s['pc_only_sc']);self.pc_shields.setChecked(s['pc_shields']);self.pc_turned.setChecked(s['pc_turned']);self.pc_settings();self.power.setChecked(s['on']);self.show_light()
         self.seek.clicked.connect(self.search);self.which.activated.connect(self.choose);self.add.clicked.connect(self.add_light);self.remove.clicked.connect(self.remove_light);self.test.clicked.connect(self.try_out);self.power.toggled.connect(lambda _:self.apply())
-        for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest,self.bar,self.pc_lights,self.pc_colors,self.pc_shields,self.pc_turned):box.toggled.connect(self.change)
+        for box in (self.match,self.games_only,self.missile,self.steady,self.streams,self.linked,self.rest,self.bar,self.pc_lights,self.pc_colors,self.pc_only_sc,self.pc_shields,self.pc_turned):box.toggled.connect(self.change)
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect,self.warns):box.currentIndexChanged.connect(self.change)
         self.yellow.valueChanged.connect(self.change);self.red.valueChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.punch.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
@@ -264,7 +265,7 @@ class Window(QWidget):
     def enable(self):
         self.ways();around=self.layout_.currentData()=='around';bars=self.layout_.currentData()=='bars'
         self.games_only.setEnabled(self.match.isChecked());self.steady.setEnabled(self.missile.isChecked())
-        self.pc_colors.setEnabled(self.match.isChecked());self.pc_lights.setEnabled(self.missile.isChecked())
+        self.pc_colors.setEnabled(self.match.isChecked());self.pc_only_sc.setEnabled(self.match.isChecked() and self.pc_colors.isChecked());self.pc_lights.setEnabled(self.missile.isChecked())
         self.corner.setEnabled(around or bars);self.direction.setEnabled(not bars)
         own=not self.linked.isChecked();effect=self.effect.currentData();self.screen.setEnabled(not own)
         for row,wanted in ((self.rest,not own),(self.rest_color,not own and self.rest.isChecked()),(self.effect,own),(self.color,own and effect!='rainbow'),(self.color2,own and effect in effects.TWO),(self.speed,own and effect!='static'),
@@ -274,7 +275,7 @@ class Window(QWidget):
 
     def choices(self):
         return dict(on=self.power.isChecked(),match=self.match.isChecked(),missile=self.missile.isChecked(),games_only=self.games_only.isChecked(),
-                    steady=self.steady.isChecked(),brightness=self.brightness.value(),punch=self.punch.value(),autostart=self.autostart.isChecked(),close_to_tray=self.close_to_tray.isChecked(),pc_lights=self.pc_lights.isChecked(),pc_colors=self.pc_colors.isChecked(),pc_shields=self.pc_shields.isChecked(),pc_turned=self.pc_turned.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
+                    steady=self.steady.isChecked(),brightness=self.brightness.value(),punch=self.punch.value(),autostart=self.autostart.isChecked(),close_to_tray=self.close_to_tray.isChecked(),pc_lights=self.pc_lights.isChecked(),pc_colors=self.pc_colors.isChecked(),pc_only_sc=self.pc_only_sc.isChecked(),pc_shields=self.pc_shields.isChecked(),pc_turned=self.pc_turned.isChecked(),lights=[dict(x) for x in self.lights if x['address']])
 
     def configs(self):
         """One Config per light; an address typed twice counts once."""
@@ -298,7 +299,7 @@ class Window(QWidget):
         s=self.saved;sync=self.sync
         if sync is not None:
             sync.pc,sync.pc_warning,sync.pc_colors=self.pc,s['missile'] and s['pc_lights'],s['match'] and s['pc_colors']
-            sync.pc_shields,sync.pc_turned=s['pc_shields'],s['pc_turned']
+            sync.pc_shields,sync.pc_turned,sync.pc_only_sc=s['pc_shields'],s['pc_turned'],s['pc_only_sc']
 
     def test_pc(self):self.pc.test(self.brightness.value(),self.steady.isChecked())
 

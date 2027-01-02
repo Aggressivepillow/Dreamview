@@ -184,21 +184,61 @@ def windows():
     user.EnumWindows(visit(one),None);return out
 
 
+def covers(at,screen):return at.left<=screen.left+SLACK and at.top<=screen.top+SLACK and at.right>=screen.right-SLACK and at.bottom>=screen.bottom-SLACK
+
+
+def filling(screen,found,own=0):
+    """The process of the front window that fills the screen, else None."""
+    return next((process for at,kind,_,process in found if kind not in DESKTOP and process!=own and covers(at,screen)),None)
+
+
 def judge(screen,found,own=0):
     """(whether a game fills the screen, what is there instead). Small windows in front of the game do not matter, a big one does."""
     wide,high=screen.right-screen.left,screen.bottom-screen.top
     for at,kind,title,process in found:
         if kind in DESKTOP or process==own:continue
-        if at.left<=screen.left+SLACK and at.top<=screen.top+SLACK and at.right>=screen.right-SLACK and at.bottom>=screen.bottom-SLACK:return True,''
+        if covers(at,screen):return True,''
         w,h=min(at.right,screen.right)-max(at.left,screen.left),min(at.bottom,screen.bottom)-max(at.top,screen.top)
         if w>0 and h>0 and w*h>wide*high/2:return False,f'In front: {title or kind} ({at.right-at.left} x {at.bottom-at.top} on a {wide} x {high} screen).'
     return False,f'Only the desktop or small windows are on that {wide} x {high} screen.'
 
 
-def filled(left,top,own=None):
-    """judge() for the screen at that place: a game in full screen, or in a window without borders that covers the taskbar too."""
-    if os.name!='nt':return False,''
+def monitor(left,top):
+    """The Rect of the screen at that place, or None."""
+    if os.name!='nt':return None
     user=ctypes.WinDLL('user32');user.MonitorFromPoint.argtypes=[Point,c_uint32];user.MonitorFromPoint.restype=c_void_p;user.GetMonitorInfoW.argtypes=[c_void_p,c_void_p]
     info=(c_uint32*10)();info[0]=40           # MONITORINFO: size, monitor, work area, flags
-    if not user.GetMonitorInfoW(user.MonitorFromPoint(Point(left,top),2),info):return False,''
-    return judge(Rect.from_buffer(info,4),windows(),os.getpid() if own is None else own)
+    if not user.GetMonitorInfoW(user.MonitorFromPoint(Point(left,top),2),info):return None
+    return Rect.from_buffer_copy(info,4)
+
+
+def filled(left,top,own=None):
+    """judge() for the screen at that place: a game in full screen, or in a window without borders that covers the taskbar too."""
+    at=monitor(left,top)
+    return (False,'') if at is None else judge(at,windows(),os.getpid() if own is None else own)
+
+
+class ProcessEntry(ctypes.Structure):
+    _fields_=[('size',c_uint32),('usage',c_uint32),('process',c_uint32),('heap',ctypes.c_size_t),('module',c_uint32),('threads',c_uint32),
+              ('parent',c_uint32),('priority',c_long),('flags',c_uint32),('name',c_wchar*260)]
+
+
+def program_name(process):
+    """The file name of a running program, in lower case, or ''. Read from Windows' list of processes: the program itself is not opened."""
+    k=ctypes.WinDLL('kernel32');k.CreateToolhelp32Snapshot.restype=c_void_p;k.CreateToolhelp32Snapshot.argtypes=[c_uint32,c_uint32]
+    k.Process32FirstW.argtypes=k.Process32NextW.argtypes=[c_void_p,c_void_p];k.CloseHandle.argtypes=[c_void_p]
+    list_=k.CreateToolhelp32Snapshot(2,0)
+    if list_ in (None,c_void_p(-1).value):return ''
+    try:
+        entry=ProcessEntry();entry.size=ctypes.sizeof(entry);more=k.Process32FirstW(list_,byref(entry))
+        while more:
+            if entry.process==process:return entry.name.lower()
+            more=k.Process32NextW(list_,byref(entry))
+        return ''
+    finally:k.CloseHandle(list_)
+
+
+def program(left,top):
+    """The file name of the program that fills the screen at that place, or ''."""
+    at=monitor(left,top);process=None if at is None else filling(at,windows(),os.getpid())
+    return '' if process is None else program_name(process)

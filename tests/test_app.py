@@ -222,6 +222,7 @@ class Windowed(unittest.TestCase):
         w.pc_lights.click();w.apply();self.assertEqual(said(),(True,False,True));w.pc_colors.click();w.apply();self.assertEqual(said(),(True,False,False))
         self.assertIs(w.sync,running);w.warned();self.assertEqual(running.warnings,1)
         saved=settings.load(self.dir);self.assertEqual((saved['pc_lights'],saved['pc_colors']),(False,False))
+        self.assertTrue(running.pc_only_sc);w.pc_only_sc.setEnabled(True);w.pc_only_sc.click();w.apply();self.assertFalse(running.pc_only_sc);self.assertFalse(settings.load(self.dir)['pc_only_sc'])
         self.assertTrue(running.pc_shields);w.pc_shields.click();w.apply();self.assertFalse(running.pc_shields);self.assertFalse(settings.load(self.dir)['pc_shields'])
         done=[]
         with patch.object(w.pc,'test_bar',lambda *a:done.append(a)):w.bar_test.click()
