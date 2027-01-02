@@ -91,7 +91,8 @@ class WindowsTests(unittest.TestCase):
     def test_the_window_fits_across(self):
         """With Windows' own fonts: a page wider than the window would push the buttons at the top out of sight."""
         code=("import pathlib,tempfile\nfrom PySide6.QtWidgets import QApplication\nfrom dreamview.window import Window\napp=QApplication([])\n"
-              "w=Window(pathlib.Path(tempfile.mkdtemp()))\nprint(w.seek_update.parentWidget().minimumSizeHint().width())\nw.close()\n")
+              "class E:\n def installed(self):return pathlib.Path('.')\n"
+              "w=Window(pathlib.Path(tempfile.mkdtemp()),engine=E())\nw.tick();x=w.lighting;x.effect.setCurrentIndex(x.effect.findData('Color Fade'));x.choose_effect()\nfor _ in range(5):x.more.click()\nprint(w.seek_update.parentWidget().minimumSizeHint().width())\nw.close()\n")
         done=subprocess.run([sys.executable,'-c',code],env=dict(os.environ,QT_QPA_PLATFORM='windows'),cwd=Path(__file__).parents[1],capture_output=True,text=True,timeout=60)
         self.assertEqual(done.returncode,0,done.stderr);width=int(done.stdout.split()[-1]);print('\nThe page needs',width,'of the window\'s 720 across');self.assertLessEqual(width,690)
 

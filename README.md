@@ -24,7 +24,9 @@ screen it drains from the top down, a strip from right to left. Dreamview shows 
 is receiving under the passphrase.
 
 **PC lights:** press **Add PC lights** in Dreamview. This installs the PC engine, [ClosedRGB](https://github.com/Aggressivepillow/ClosedRGB) (free
-software under the GPL, with its own license), which asks for administrator rights. Save your startup lighting in **Open PC lighting settings**. The
+software under the GPL, with its own license), which asks for administrator rights. Dreamview then has the controls: **PC lighting** (effect, colors,
+speed and brightness for all devices or one, then **Apply to my PC**), **Cooler screen** and **PC lighting profiles** (save, load, back up, reconnect).
+Fan speeds, water temperatures, the cooler screen preview and the engine's log are still only in ClosedRGB's own window, which Dreamview can open. The
 lights then follow the colors of Star Citizen (or of any game, if you switch that limit off) and pulse red on a missile warning, and the RAM can show your ship shields as a level bar (blue, then
 yellow and red). Each has its own switch. Removing Dreamview leaves the engine installed; its `uninstall.bat` is in
 `%LOCALAPPDATA%\Dreamview\pc-engine\files`.
