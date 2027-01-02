@@ -169,6 +169,10 @@ class Windowed(unittest.TestCase):
         w=self.open();self.assertEqual([(c.effect,c.speed) for c in FakeSync.made[-1].configs],[('',30),('flow',70)]);w.choose(1);w.linked.click();w.apply()
         self.assertEqual(FakeSync.made[-1].configs[1].effect,'');self.assertEqual(w.lights[1]['color'],'#010203')
 
+    def test_color_punch_reaches_the_lights(self):
+        w=self.w;w.found([('192.168.1.7','H6609','')],'');w.power.click();self.assertEqual(FakeSync.made[-1].configs[0].punch,50)
+        w.punch.setValue(90);w.apply();self.assertEqual(FakeSync.made[-1].configs[0].punch,90);self.assertEqual(settings.load(self.dir)['punch'],90)
+
     def test_the_color_without_a_game(self):
         w=self.w;w.found([('192.168.1.7','H6609','')],'');w.power.click();self.assertTrue(w.show_form.isRowVisible(w.rest_color));w.rest.click();self.assertFalse(w.show_form.isRowVisible(w.rest_color))
         w.apply();self.assertIsNone(FakeSync.made[-1].configs[0].rest);w.close();self.assertFalse(self.open().rest.isChecked())

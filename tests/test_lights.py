@@ -86,6 +86,13 @@ class Places(unittest.TestCase):
         self.assertLess(max(c.shade(22,16,30)),12);self.assertEqual(c.shade(150,180,230),c.vivid(150,180,230))
         levels=[c.shade(v,v,v)[0] for v in range(256)];self.assertEqual(levels,sorted(levels));self.assertEqual(levels[-1],255)
 
+    def test_punch_makes_colors_stronger_and_dim_ones_brighter(self):
+        plain,punched=c.shade(90,60,60),c.shade(90,60,60,1.0)
+        self.assertGreater(max(punched),max(plain)*1.5);self.assertLess(punched[1]/punched[0],plain[1]/plain[0])
+        self.assertEqual(c.shade(10,8,12,1.0),(0,0,0));self.assertEqual(c.shade(150,180,230,0.0),c.shade(150,180,230))
+        for level in (0.0,0.5,1.0):
+            greys=[c.shade(v,v,v,level)[0] for v in range(256)];self.assertEqual(greys,sorted(greys));self.assertAlmostEqual(greys[-1],255)
+
     def test_every_section_has_pixels(self):
         for n in (1,6,10,75):self.assertTrue(all(c.zones(c.path('around','top left',True),n,80,33)))
 
