@@ -2,10 +2,11 @@
 from dataclasses import replace
 
 from PySide6.QtCore import QObject,Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QCheckBox,QColorDialog,QComboBox,QGridLayout,QHBoxLayout,QMessageBox,QPushButton,QSlider,QWidget
+from PySide6.QtGui import QColor,QImage,QPixmap
+from PySide6.QtWidgets import QCheckBox,QColorDialog,QComboBox,QGridLayout,QHBoxLayout,QLabel,QMessageBox,QPlainTextEdit,QPushButton,QSlider,QWidget
 
 from . import pc_lighting as lighting
+from . import pc_status
 
 ALL=''
 USES_COLOR=('Static','Breathing','Starlight','Raindrops','Wave')
@@ -19,7 +20,7 @@ def hexed(color):return '#'+lighting.hexed(color)
 
 class Panel(QObject):
     def __init__(self,window):
-        super().__init__(window);self.window=window;self.store=lighting.Store();self.seen=None;self.palette=[];self.shown=False
+        super().__init__(window);self.window=window;self.store=lighting.Store();self.seen=None;self.palette=[];self.shown=False;self.status=pc_status.Reader();self.ticks=0
         form=self.form=window.card('PC lighting');self.which=QComboBox();form.addRow('Device',self.which)
         self.effect=QComboBox()
         for name in lighting.EFFECTS:self.effect.addItem(name,name)
@@ -41,27 +42,38 @@ class Panel(QObject):
         self.hue=self.slider(0,100,'Hue shift');form.addRow('Hue shift',self.hue)
         self.reverse=QCheckBox('Run the effect backwards');form.addRow(self.reverse)
         self.apply_=QPushButton('Apply to my PC');self.apply_.setObjectName('main');form.addRow(self.apply_)
+        self.preset=self.named();form.addRow('Effect preset',self.preset);row=QHBoxLayout();self.save_effect,self.load_effect=QPushButton('Save effect'),QPushButton('Load effect')
+        row.addWidget(self.save_effect);row.addWidget(self.load_effect);row.addStretch(1);form.addRow(row)
         self.note=window.note();self.note.hide();form.addRow(self.note);form.addRow(window.note(HELP))
 
         form=self.cooler=window.card('Cooler screen');self.screen=QComboBox()
         for key,words in lighting.SCREENS.items():self.screen.addItem(words,key)
-        form.addRow('Shows',self.screen);form.addRow(window.note('Choose "Left to other programs" if something like AIDA64 draws on the screen.'))
+        form.addRow('Shows',self.screen);self.picture=QLabel();self.picture.setFixedSize(pc_status.WIDTH,pc_status.HEIGHT);self.picture.setAccessibleName('The live cooler screen');form.addRow(self.picture)
+        self.picture_note=window.note('The picture of the live screen appears here.');form.addRow(self.picture_note);form.addRow(window.note('Choose "Left to other programs" if something like AIDA64 draws on the screen.'))
 
-        form=self.keeping=window.card('PC lighting profiles');self.profile=QComboBox();self.profile.setEditable(True);self.profile.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.profile.lineEdit().setPlaceholderText('Type a name');self.profile.lineEdit().setMaxLength(64);form.addRow('Profile',self.profile)
+        form=self.sensors=window.card('Temperatures and fans');self.readings=window.note();form.addRow(self.readings)
+
+        form=self.keeping=window.card('PC lighting profiles');self.profile=self.named();form.addRow('Profile',self.profile)
         self.save_,self.load,self.backup,self.restore,self.reconnect=(QPushButton(t) for t in ('Save profile','Load profile','Back up PC settings','Restore backup','Reconnect devices'))
         for buttons in ((self.save_,self.load),(self.backup,self.restore,self.reconnect)):
             row=QHBoxLayout()
             for b in buttons:row.addWidget(b)
             row.addStretch(1);form.addRow(row)
         self.kept=window.note();self.kept.hide();form.addRow(self.kept)
+        self.log_=QPushButton("Show the PC engine's log");self.log_.setCheckable(True);row=QHBoxLayout();row.addWidget(self.log_);row.addStretch(1);form.addRow(row)
+        self.log=QPlainTextEdit();self.log.setReadOnly(True);self.log.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap);self.log.setMinimumHeight(220);self.log.hide();form.addRow(self.log)
 
         self.which.activated.connect(lambda _:self.show_look());self.effect.activated.connect(lambda _:self.choose_effect());self.more.clicked.connect(lambda _:self.resize(1))
         self.fewer.clicked.connect(lambda _:self.resize(-1));self.apply_.clicked.connect(lambda _:self.apply());self.screen.activated.connect(lambda _:self.set_screen())
         self.save_.clicked.connect(lambda _:self.save_profile());self.load.clicked.connect(lambda _:self.load_profile());self.backup.clicked.connect(lambda _:self.back_up())
         self.restore.clicked.connect(lambda _:self.restore_backup());self.reconnect.clicked.connect(lambda _:self.ask_reconnect())
+        self.save_effect.clicked.connect(lambda _:self.save_preset());self.load_effect.clicked.connect(lambda _:self.load_preset());self.log_.toggled.connect(self.show_log)
         for w in (self.speed,self.bright,self.saturation,self.hue):w.setFocusPolicy(Qt.FocusPolicy.StrongFocus);w.installEventFilter(window.wheel)
         self.visible(False)
+
+    def named(self):
+        """A list of saved names that also takes a new one."""
+        box=QComboBox();box.setEditable(True);box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert);box.lineEdit().setPlaceholderText('Type a name');box.lineEdit().setMaxLength(64);return box
 
     def slider(self,low,high,name):
         s=QSlider(Qt.Orientation.Horizontal);s.setRange(low,high);s.setAccessibleName(name);return s
@@ -78,13 +90,28 @@ class Panel(QObject):
     # Showing ------------------------------------------------------------------------------------------------------
     def visible(self,yes):
         self.shown=yes
-        for form in (self.form,self.cooler,self.keeping):form.parentWidget().setVisible(yes)
+        for form in (self.form,self.cooler,self.sensors,self.keeping):form.parentWidget().setVisible(yes)
 
     def update(self,installed):
         """Every tick: show the cards with the engine there, and read again what another program has saved."""
         if installed!=self.shown:
             self.visible(installed);self.seen=None
         if installed and self.store.changed()!=self.seen:self.refresh()
+        looking=installed and self.window.isVisible() and not self.window.isMinimized();self.status.look(looking)
+        if looking and self.ticks%8==0:self.show_readings(self.status.read())          # about twice a second
+        self.ticks+=1
+
+    def show_readings(self,got):
+        values,frame=got or ({},None)
+        self.readings.setText(pc_status.words(values) or ('Nothing from the PC engine yet. If this stays, press Update the PC engine.'))
+        if frame:self.picture.setPixmap(QPixmap.fromImage(QImage(frame,pc_status.WIDTH,pc_status.HEIGHT,pc_status.WIDTH*3,QImage.Format.Format_RGB888)))
+        self.picture.setVisible(bool(frame));self.picture_note.setVisible(not frame)
+
+    def show_log(self,yes):
+        self.log.setVisible(yes);self.log_.setText(("Hide" if yes else "Show")+" the PC engine's log")
+        if yes:
+            self.log.setPlainText(self.store.log() or 'The PC engine has not written a log yet.')
+            self.log.verticalScrollBar().setValue(self.log.verticalScrollBar().maximum())
 
     def refresh(self):
         self.seen=self.store.changed();kept=self.which.currentData() or ALL;devices=self.store.devices();self.which.clear();self.which.addItem('All devices',ALL)
@@ -92,7 +119,8 @@ class Panel(QObject):
         self.which.setCurrentIndex(max(0,self.which.findData(kept)));self.screen.setCurrentIndex(self.screen.findData(self.store.screen()));self.names();self.show_look()
 
     def names(self):
-        typed=self.profile.currentText();self.profile.clear();self.profile.addItems(self.store.profiles());self.profile.setEditText(typed)
+        for box,saved in ((self.profile,self.store.profiles()),(self.preset,self.store.presets())):
+            typed=box.currentText();box.clear();box.addItems(saved);box.setEditText(typed)
 
     def show_look(self):
         saved=self.store.saved();device=self.which.currentData()
@@ -157,6 +185,15 @@ class Panel(QObject):
     def load_profile(self):
         name=self.profile.currentText().strip()
         self.tried(self.kept,lambda:self.store.load_profile(name),lambda _:self.heard('Loaded profile '+name+'.'));self.refresh()
+
+    def save_preset(self):
+        name=self.preset.currentText().strip()
+        self.tried(self.note,lambda:self.store.save_preset(name,self.chosen()),lambda _:'Saved effect '+name+'.');self.names()
+
+    def load_preset(self):
+        name=self.preset.currentText().strip()
+        def load():self.fields(self.store.load_preset(name))
+        self.tried(self.note,load,lambda _:'Loaded '+name+'. Press Apply to my PC to use it.')
 
     def back_up(self):self.tried(self.kept,self.store.back_up,lambda n:'Backed up.' if n else 'Nothing is saved yet, so nothing to back up.')
 

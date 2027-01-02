@@ -33,11 +33,12 @@ QSlider::handle:horizontal{width:16px;height:16px;margin:-5px 0;border-radius:8p
 FIND_HELP=('In the Govee Home phone app, open the light, then its settings, and switch on LAN Control. Light and PC must be on the same network. '
            'Windows may ask to let Dreamview through the firewall: allow private networks. If the light still does not show up, type its IP address, '
            'which your router lists.')
+OLD_ENGINE='Your PC engine still has its own window and tray icon. Press Update the PC engine once, and only Dreamview is left.'
 GAME_HELP=('In Star Citizen, set Game Telemetry to Yes and Local Services Access to Local Only, then copy the Game Telemetry Passphrase and save it '
            'here. It is stored encrypted for your Windows account and goes only to the game on this PC.')
 
 PC_HELP=('Your PC lights are driven by the PC engine (ClosedRGB, free software), which needs saved startup lighting (press Apply to my PC under PC lighting). Game colors are the average of what your linked '
-         'lights take from the screen. The shield bar needs the Star Citizen passphrase below and shows on the RAM only. Your ClosedRGB lighting comes back afterwards. The test works whether or not Dreamview is turned on.')
+         'lights take from the screen. The shield bar needs the Star Citizen passphrase below and shows on the RAM only. Your PC lighting comes back afterwards. The test works whether or not Dreamview is turned on.')
 
 
 class Answers(QObject):
@@ -172,7 +173,7 @@ class Window(QWidget):
         row=QHBoxLayout();self.keep=QPushButton('Save passphrase');self.forget=QPushButton('Forget it');row.addWidget(self.keep);row.addWidget(self.forget);row.addStretch(1);form.addRow(row)
         self.game_note=self.note();form.addRow(self.game_note);form.addRow(self.note(GAME_HELP))
 
-        form=self.card('PC lights');self.add_engine=QPushButton();self.open_engine=QPushButton('Open ClosedRGB for fan speeds, screen preview and log');form.addRow(self.add_engine);form.addRow(self.open_engine)
+        form=self.card('PC lights');self.add_engine=QPushButton();form.addRow(self.add_engine)
         self.engine_note=self.note();self.engine_note.hide();form.addRow(self.engine_note);self.pc_form=form;self.pc_colors=QCheckBox('Follow the colors of my game');form.addRow(self.pc_colors)
         self.pc_only_sc=QCheckBox('Only in Star Citizen, not in other games');form.addRow(self.pc_only_sc)
         self.pc_lights=QCheckBox('Pulse red on a missile warning in Star Citizen');form.addRow(self.pc_lights)
@@ -209,7 +210,7 @@ class Window(QWidget):
         for box in (self.screen,self.layout_,self.corner,self.direction,self.effect,self.warns):box.currentIndexChanged.connect(self.change)
         self.yellow.valueChanged.connect(self.change);self.red.valueChanged.connect(self.change)
         self.segments.valueChanged.connect(self.change);self.brightness.valueChanged.connect(self.change);self.punch.valueChanged.connect(self.change);self.speed.valueChanged.connect(self.change);self.address.textEdited.connect(self.change);self.name.textEdited.connect(self.change)
-        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_test.clicked.connect(self.test_pc);self.bar_test.clicked.connect(self.test_bar);self.add_engine.clicked.connect(self.get_engine);self.open_engine.clicked.connect(self.show_engine);self.seek_update.clicked.connect(self.look_for_update);self.close_to_tray.toggled.connect(lambda _:self.save());self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
+        self.keep.clicked.connect(self.keep_secret);self.secret.editingFinished.connect(self.keep_secret);self.autostart.toggled.connect(self.start_with_windows);self.pc_test.clicked.connect(self.test_pc);self.bar_test.clicked.connect(self.test_bar);self.add_engine.clicked.connect(self.get_engine);self.seek_update.clicked.connect(self.look_for_update);self.close_to_tray.toggled.connect(lambda _:self.save());self.offer.clicked.connect(self.update_now);self.forget.clicked.connect(self.forget_secret)
 
     # Choices -----------------------------------------------------------------------------------------------------
     def change(self,*_):self.enable();self.store();self.label();self.later.start()
@@ -397,12 +398,6 @@ class Window(QWidget):
         self.say_engine(problem or 'A black window says what will be installed. Press a key there, then approve Windows\' question. '
                         'Afterwards, choose a look under PC lighting and press Apply to my PC.')
 
-    def show_engine(self):
-        folder=self.engine.installed()
-        try:
-            if folder is not None:self.engine.start(folder/self.engine.WINDOW)
-        except updates.UpdateError as exc:self.say_engine(str(exc))
-
     # Updates -----------------------------------------------------------------------------------------------------
     def start_with_windows(self,on):
         self.save();problem=''
@@ -516,8 +511,9 @@ class Window(QWidget):
         if self.isVisible() and not self.isMinimized():self.preview.show_colors(lamp.route if lamp else (),lamp.shown if lamp and lamp.on else None);self.show_sent(lamps)
         self.pc.step()
         installed=self.engine.installed() is not None;listening=self.pc.listening()
-        self.add_engine.setText('Update the PC engine' if installed else 'Add PC lights');self.pc_form.setRowVisible(self.open_engine,installed);self.lighting.update(installed)
+        self.add_engine.setText('Update the PC engine' if installed else 'Add PC lights');self.lighting.update(installed)
         heard='The PC engine is listening.' if listening else ('The PC engine is not listening: press Update the PC engine, or restart the PC.' if installed else 'The PC engine is not installed.')
+        if installed and self.engine.has_window():heard=OLD_ENGINE
         self.pc_note.setText((self.pc.problem or heard)+' '+PC_HELP)
         has=passphrase_store.store_path(self.data).is_file();self.forget.setEnabled(has)
         now=self.watch.readings if self.watch is not None else {}

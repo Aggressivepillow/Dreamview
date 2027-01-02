@@ -70,6 +70,7 @@ class Files(unittest.TestCase):
 class Engine:
     folder=None
     def installed(self):return self.folder
+    def has_window(self):return False
 
 
 class Cards(unittest.TestCase):

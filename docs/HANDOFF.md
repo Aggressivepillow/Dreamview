@@ -18,6 +18,7 @@ Govee lights (top, bottom, under the desk); the models of the other two and what
 | `dreamview/light_sync.py` | `Sync`: one light and its next step. `Rig`: the one thread for all lights. `Screens`: one shared capture per screen, as Windows allows no more |
 | `dreamview/game_telemetry.py`, `official_schema.py` | The missile warning light, and the gauges a light can warn about |
 | `dreamview/pc_link.py` | PC lights through ClosedRGB: a shared memory block with the game color or warning red |
+| `dreamview/pc_status.py` | Temperatures, fan speeds and the cooler picture from the engine |
 | `dreamview/pc_lighting.py`, `pc_panel.py` | The PC's own lighting in ClosedRGB's files, and the cards for it |
 | `dreamview/startup.py` | Starting with Windows, and asking the Dreamview that is already open to show its window |
 | `dreamview/updates.py` | Finds, checks and starts a newer installer from GitHub releases |
@@ -56,12 +57,18 @@ opens its window from the PC lights card (`pc_engine.py`; needs a ClosedRGB rele
 **PC lighting controls (0.14.0, owner: everything under one roof):** `pc_lighting.py` writes ClosedRGB's own files in `%APPDATA%\ClosedRGB` (the `Startup`
 profile, named profiles, `ryujin-lcd.txt`, `reconnect.request`, `backup\`), which the running engine picks up; no engine change. `pc_panel.py` is the cards,
 shown only with the engine installed. Apply both shows and saves; the first change keeps the earlier lighting as "Before Dreamview". A profile written by
-`pc_lighting.py` was read back by the engine's real `Profile.cpp` built on Linux. Not tried on the owner's PC. Still only in ClosedRGB's window: fan RPM and
-water temperatures, cooler screen preview, effect presets, log, its experimental options. Those need engine work (readings) or are previews.
+`pc_lighting.py` was read back by the engine's real `Profile.cpp` built on Linux. Not tried on the owner's PC. 
 
-**One download (0.15.0, owner: "lets bundle both"):** `installer/engine.ps1` puts the pinned ClosedRGB 1.1.0 release in `{app}\pc-engine` at build time,
+**One download (0.15.0, owner: "lets bundle both"):** 0.15.0 first put the pinned ClosedRGB 1.1.0 release in `{app}\pc-engine` at build time,
 with its source and the PawnIO modules' source (GPL and LGPL), without PawnIO's own installer (its install.bat fetches that only where missing). The button
-runs that copy; running from source still downloads. To ship a newer engine, change the version, SHA-256 and commit in `engine.ps1`. Not tried on the owner's PC.
+runs that copy; running from source still downloads. To ship a newer engine, change the version and commit in `engine.ps1`. Not tried on the owner's PC.
+
+**Only Dreamview (0.16.0, owner: one app with everything):** needs the engine from ClosedRGB 1.2.0 (commit in `engine.ps1`, now built from source in CI, so no
+ClosedRGB tag is needed). The engine comes without its window and so without its tray icon; installing it removes an earlier window. `pc_status.py` reads
+temperatures, fan speeds and the live cooler picture from `Local\\ClosedRGB_Status` (the engine's `include/StatusLink.h`), filled only while Dreamview holds
+`Local\\DreamviewWatching`. Effect presets and the log are in Dreamview. Deliberately left out, as they did nothing to the hardware or were placeholders: the older
+preview-only screen layouts, the made-up audio demo, sync groups, the GUI's own size and theme. Also left out: "colour from temperature". Names on disk and in
+Windows (`ClosedRGB` folder and task) are unchanged so settings carry over. Not tried on the owner's PC.
 
 **PC lights only in Star Citizen (0.13.0, owner's request):** game colors go to the PC only while the front window filling a followed screen is `StarCitizen.exe`
 (process list, the game is not opened). A switch, on by default. Govee lights are unaffected. Not tried with the real game.

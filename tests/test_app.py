@@ -238,15 +238,16 @@ class Windowed(unittest.TestCase):
             WINDOW='w.exe';folder=None
             def installed(self):return self.folder
             def fetch(self,data,**kw):return data/'install.bat'
+            def has_window(self):return self.folder is not None
             def start(self,path):done.append(path.name)
-        w=Window(self.dir,sync=FakeSync,watch=FakeWatch,find=lambda:[],engine=Engine());self.addCleanup(w.close);self.assertFalse(w.pc_form.isRowVisible(w.open_engine))
+        w=Window(self.dir,sync=FakeSync,watch=FakeWatch,find=lambda:[],engine=Engine());self.addCleanup(w.close)
         def wait():
             end=time.monotonic()+5
             while w.fetching and time.monotonic()<end:APP.processEvents();time.sleep(0.01)
         w.add_engine.click();wait();self.assertEqual(done,['install.bat']);self.assertIn('black window',w.engine_note.text())
-        w.engine.folder=self.dir;w.tick();self.assertTrue(w.pc_form.isRowVisible(w.open_engine));w.open_engine.click();self.assertEqual(done[-1],'w.exe')
+        w.engine.folder=self.dir;w.tick();self.assertIn('own window and tray icon',w.pc_note.text());self.assertTrue(w.add_engine.text().startswith('Update'))
         def refuse(data,**kw):raise updates.UpdateError('Not published yet.')
-        w.engine.fetch=refuse;w.add_engine.click();wait();self.assertEqual((w.engine_note.text(),len(done)),('Not published yet.',2))
+        w.engine.fetch=refuse;w.add_engine.click();wait();self.assertEqual((w.engine_note.text(),len(done)),('Not published yet.',1))
 
     def test_check_for_updates_is_in_sight_without_scrolling(self):
         w=self.w;page=w.seek_update.parentWidget();w.resize(max(720,page.minimumSizeHint().width()+20),500)     # offscreen Windows has a very wide stand-in font; test_windows.py checks real widths
